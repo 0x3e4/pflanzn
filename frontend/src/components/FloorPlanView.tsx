@@ -5,6 +5,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
     faArrowUpRightFromSquare,
     faCheck,
+    faDrawPolygon,
     faDroplet,
     faMagnifyingGlassMinus,
     faMagnifyingGlassPlus,
@@ -13,11 +14,13 @@ import {
     faTrash,
     faXmark,
 } from "@fortawesome/free-solid-svg-icons";
-import { FloorPlan } from "../types/FloorPlan";
+import { FloorPlan, FloorPlanRoom, RoomPoint } from "../types/FloorPlan";
 import { Plant } from "../types/Plant";
 import { usePanZoom } from "../hooks/usePanZoom";
 import { useModalA11y } from "../hooks/useModalA11y";
-import { placePlant, unplacePlant } from "../services/FloorPlanService";
+import { placePlant, unplacePlant, updateRoom } from "../services/FloorPlanService";
+import { describeRoom, nextRoomColor, roomAt, roomColor, roomLabelPoint, svgPoints } from "../services/floorPlanRooms";
+import { RoomFormSheet, RoomInfoSheet } from "./FloorPlanRoomSheet";
 import { extractErrorMessage } from "../services/apiClient";
 import { clusterPoints } from "../services/floorPlanClusters";
 import {
@@ -89,12 +92,26 @@ export default function FloorPlanView({
     const [trayFilter, setTrayFilter] = useState("");
     const [drag, setDrag] = useState<{ plantId: number; x: number; y: number } | null>(null);
     const [watering, setWatering] = useState(false);
+    // Edit mode works on plants (place / move) or on rooms (draw / edit).
+    const [editTarget, setEditTarget] = useState<"plants" | "rooms">("plants");
+    // Corners tapped so far; roomId is set when an existing room is redrawn.
+    const [draft, setDraft] = useState<{ roomId: number | null; points: RoomPoint[] } | null>(null);
+    const [roomForm, setRoomForm] = useState<{ roomId: number | null; points: RoomPoint[] | null } | null>(null);
+    const [infoRoomId, setInfoRoomId] = useState<number | null>(null);
     const longPress = useRef<{ timer: number; pointerId: number; start: { x: number; y: number } } | null>(null);
 
     const closeSheet = useCallback(() => setSheetPlantId(null), []);
     const { modalRef } = useModalA11y({ isOpen: sheetPlantId !== null, onClose: closeSheet });
 
     useEffect(() => reset(), [plan?.id, reset]);
+    // A room drawing or sheet belongs to one plan: drop it when another plan is shown.
+    const [roomsPlanId, setRoomsPlanId] = useState(plan?.id);
+    if (roomsPlanId !== plan?.id) {
+        setRoomsPlanId(plan?.id);
+        setDraft(null);
+        setRoomForm(null);
+        setInfoRoomId(null);
+    }
 
     useEffect(() => {
         const el = viewportRef.current;
@@ -200,7 +217,13 @@ export default function FloorPlanView({
     };
 
     const handlePlanClick = (e: React.MouseEvent) => {
-        if (wasGesture() || !editMode || placingPlantId === null) return;
+        if (wasGesture() || !editMode) return;
+        if (draft) {
+            const corner = pointToPlan(e.clientX, e.clientY);
+            if (corner) setDraft({ ...draft, points: [...draft.points, [corner.x, corner.y]] });
+            return;
+        }
+        if (placingPlantId === null) return;
         const point = pointToPlan(e.clientX, e.clientY);
         if (!point) return;
         const plantId = placingPlantId;
@@ -231,7 +254,7 @@ export default function FloorPlanView({
 
     // Edit mode: long-press a marker, then drag it. A quick move is a pan instead.
     const onMarkerPointerDown = (e: React.PointerEvent<HTMLButtonElement>, plantId: number) => {
-        if (!editMode) return;
+        if (!editMode || editTarget !== "plants") return;
         const target = e.currentTarget;
         const pointerId = e.pointerId;
         const timer = window.setTimeout(() => {
@@ -283,7 +306,55 @@ export default function FloorPlanView({
         );
     }
 
+    const replaceRooms = (rooms: FloorPlanRoom[]) =>
+        onPlansChange(plans.map((p) => (p.id === plan.id ? { ...p, rooms } : p)));
+
+    const handleRoomSaved = (room: FloorPlanRoom) => {
+        const exists = plan.rooms.some((r) => r.id === room.id);
+        replaceRooms(exists ? plan.rooms.map((r) => (r.id === room.id ? room : r)) : [...plan.rooms, room]);
+        setRoomForm(null);
+    };
+
+    const handleRoomDeleted = (roomId: number) => {
+        replaceRooms(plan.rooms.filter((r) => r.id !== roomId));
+        setRoomForm(null);
+    };
+
+    const finishDraft = async () => {
+        if (!draft || draft.points.length < 3) return;
+        const { roomId, points } = draft;
+        setDraft(null);
+        if (roomId === null) {
+            setRoomForm({ roomId: null, points });
+            return;
+        }
+        const previous = plans;
+        replaceRooms(plan.rooms.map((r) => (r.id === roomId ? { ...r, points } : r)));
+        try {
+            await updateRoom(plan.id, roomId, { points });
+        } catch (error) {
+            onPlansChange(previous);
+            toast.error(extractErrorMessage(error, "Could not save the room's outline."));
+        }
+    };
+
+    // The plants in a room (where rooms overlap, the smaller one wins, as on the plant page).
+    const plantsInRoom = (roomId: number) =>
+        plan.placements
+            .filter((pl) => roomAt(plan, pl.x, pl.y)?.id === roomId)
+            .map((pl) => plantsById.get(pl.plant_id))
+            .filter((p): p is Plant => p !== undefined && !p.is_archived);
+
+    const roomForSheet =
+        roomForm?.roomId != null ? (plan.rooms.find((r) => r.id === roomForm.roomId) ?? null) : null;
+    const infoRoom = infoRoomId !== null ? (plan.rooms.find((r) => r.id === infoRoomId) ?? null) : null;
+    const redrawnRoom = draft?.roomId != null ? plan.rooms.find((r) => r.id === draft.roomId) : undefined;
+    const draftColor = redrawnRoom ? roomColor(redrawnRoom) : nextRoomColor(plan);
+    const roomsInteractive = !draft && (!editMode || editTarget === "rooms");
+
     const sheetPlant = sheetPlantId !== null ? plantsById.get(sheetPlantId) : undefined;
+    const sheetPlacement = sheetPlant ? plan.placements.find((pl) => pl.plant_id === sheetPlant.id) : undefined;
+    const sheetRoom = sheetPlacement ? roomAt(plan, sheetPlacement.x, sheetPlacement.y) : null;
     const sheetStatus = sheetPlant ? getWateringStatus(sheetPlant, timezone) : null;
     const placingPlant = placingPlantId !== null ? plantsById.get(placingPlantId) : undefined;
     const ratio = plan.width / plan.height;
@@ -323,6 +394,7 @@ export default function FloorPlanView({
                             onClick={() => {
                                 setEditMode(!editMode);
                                 setPlacingPlantId(null);
+                                setDraft(null);
                             }}
                             aria-pressed={editMode}
                         >
@@ -335,7 +407,7 @@ export default function FloorPlanView({
 
             <div
                 ref={viewportRef}
-                className={`floor-plan-viewport${placingPlant ? " placing" : ""}`}
+                className={`floor-plan-viewport${placingPlant || draft ? " placing" : ""}${draft ? " drawing" : ""}`}
                 style={
                     {
                         aspectRatio: `${plan.width} / ${plan.height}`,
@@ -356,6 +428,81 @@ export default function FloorPlanView({
                         alt={`Floor plan: ${plan.name}`}
                         draggable={false}
                     />
+                    {(plan.rooms.length > 0 || draft) && (
+                        <svg className="plan-rooms" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+                            {plan.rooms
+                                .filter((room) => room.id !== draft?.roomId)
+                                .map((room) => (
+                                    <polygon
+                                        key={room.id}
+                                        points={svgPoints(room.points)}
+                                        style={{ "--room-color": roomColor(room) } as React.CSSProperties}
+                                    />
+                                ))}
+                            {draft && draft.points.length > 1 && (
+                                <polygon
+                                    className="plan-room-draft"
+                                    points={svgPoints(draft.points)}
+                                    style={{ "--room-color": draftColor } as React.CSSProperties}
+                                />
+                            )}
+                        </svg>
+                    )}
+                    {draft?.points.map(([x, y], index) => {
+                        const style = {
+                            left: `${x * 100}%`,
+                            top: `${y * 100}%`,
+                            transform: `translate(-50%, -50%) scale(${1 / view.scale})`,
+                            "--room-color": draftColor,
+                        } as React.CSSProperties;
+                        // Tapping the first corner again closes the shape.
+                        return index === 0 && draft.points.length >= 3 ? (
+                            <button
+                                key={index}
+                                type="button"
+                                className="plan-room-corner first"
+                                style={style}
+                                aria-label="Close the room here"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (!wasGesture()) finishDraft();
+                                }}
+                            />
+                        ) : (
+                            <span key={index} className="plan-room-corner" style={style} aria-hidden="true" />
+                        );
+                    })}
+                    {!draft &&
+                        plan.rooms.map((room) => {
+                            const [x, y] = roomLabelPoint(room.points);
+                            const style = {
+                                left: `${x * 100}%`,
+                                top: `${y * 100}%`,
+                                transform: `translate(-50%, -50%) scale(${1 / view.scale})`,
+                                "--room-color": roomColor(room),
+                            } as React.CSSProperties;
+                            return roomsInteractive ? (
+                                <button
+                                    key={room.id}
+                                    type="button"
+                                    className="plan-room-label"
+                                    style={style}
+                                    aria-label={editMode ? `Edit room ${room.name}` : `Room ${room.name}`}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (wasGesture()) return;
+                                        if (editMode) setRoomForm({ roomId: room.id, points: null });
+                                        else setInfoRoomId(room.id);
+                                    }}
+                                >
+                                    {room.name}
+                                </button>
+                            ) : (
+                                <span key={room.id} className="plan-room-label" style={style}>
+                                    {room.name}
+                                </span>
+                            );
+                        })}
                     {groups.map((group) => {
                         if (group.length > 1) {
                             const lead = group[0];
@@ -473,6 +620,93 @@ export default function FloorPlanView({
             </ul>
 
             {editMode && (
+                <div className="floor-plan-edit-target" role="group" aria-label="What to edit">
+                    <button
+                        type="button"
+                        aria-pressed={editTarget === "plants"}
+                        onClick={() => {
+                            setEditTarget("plants");
+                            setDraft(null);
+                        }}
+                    >
+                        Plants
+                    </button>
+                    <button
+                        type="button"
+                        aria-pressed={editTarget === "rooms"}
+                        onClick={() => {
+                            setEditTarget("rooms");
+                            setPlacingPlantId(null);
+                        }}
+                    >
+                        Rooms
+                    </button>
+                </div>
+            )}
+
+            {editMode && editTarget === "rooms" && (
+                <div className="floor-plan-tray">
+                    <p className="floor-plan-hint" aria-live="polite">
+                        {draft
+                            ? draft.points.length < 3
+                                ? `Tap the plan at each corner of the room (${draft.points.length} of at least 3).`
+                                : `${draft.points.length} corners. Tap more, or finish the room.`
+                            : plan.rooms.length
+                              ? "Tap a room to edit it, or draw a new one."
+                              : "Draw your rooms to note light, temperature and humidity for the plants in them."}
+                    </p>
+                    {draft ? (
+                        <div className="floor-plan-draft-actions">
+                            <button
+                                type="button"
+                                onClick={() => setDraft({ ...draft, points: draft.points.slice(0, -1) })}
+                                disabled={draft.points.length === 0}
+                            >
+                                <FontAwesomeIcon icon={faRotateLeft} /> Undo corner
+                            </button>
+                            <button type="button" onClick={() => setDraft(null)}>
+                                <FontAwesomeIcon icon={faXmark} /> Cancel
+                            </button>
+                            <button
+                                type="button"
+                                className="primary"
+                                onClick={finishDraft}
+                                disabled={draft.points.length < 3}
+                            >
+                                <FontAwesomeIcon icon={faCheck} /> Finish room
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="floor-plan-tray-list" role="group" aria-label="Rooms on this plan">
+                            {plan.rooms.map((room) => (
+                                <button
+                                    key={room.id}
+                                    type="button"
+                                    className="floor-plan-tray-item"
+                                    onClick={() => setRoomForm({ roomId: room.id, points: null })}
+                                >
+                                    <span
+                                        className="room-swatch"
+                                        style={{ background: roomColor(room) }}
+                                        aria-hidden="true"
+                                    />
+                                    <span className="name">{room.name}</span>
+                                </button>
+                            ))}
+                            <button
+                                type="button"
+                                className="floor-plan-tray-item floor-plan-draw-room"
+                                onClick={() => setDraft({ roomId: null, points: [] })}
+                            >
+                                <FontAwesomeIcon icon={faDrawPolygon} />
+                                <span className="name">Draw room</span>
+                            </button>
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {editMode && editTarget === "plants" && (
                 <div className="floor-plan-tray">
                     <p className="floor-plan-hint">
                         {placingPlant
@@ -544,6 +778,19 @@ export default function FloorPlanView({
                             {sheetStatus ? formatWateringDue(sheetStatus) : "No watering schedule"} · Watered{" "}
                             {formatLastWateredShort(sheetPlant.last_watered ?? null, timezone)}
                         </p>
+                        {sheetRoom && (
+                            <p className="plan-sheet-room">
+                                <span
+                                    className="room-swatch"
+                                    style={{ background: roomColor(sheetRoom) }}
+                                    aria-hidden="true"
+                                />
+                                <span>
+                                    <strong>{sheetRoom.name}</strong>
+                                    {describeRoom(sheetRoom) && ` · ${describeRoom(sheetRoom)}`}
+                                </span>
+                            </p>
+                        )}
                         <div className="plan-sheet-actions">
                             {canEdit && (
                                 <button
@@ -565,6 +812,44 @@ export default function FloorPlanView({
                         </div>
                     </div>
                 </div>
+            )}
+
+            {roomForm && (
+                <RoomFormSheet
+                    key={roomForm.roomId ?? "new"}
+                    planId={plan.id}
+                    room={roomForSheet}
+                    points={roomForm.points}
+                    draftColor={nextRoomColor(plan)}
+                    onClose={() => setRoomForm(null)}
+                    onSaved={handleRoomSaved}
+                    onDeleted={handleRoomDeleted}
+                    onRedraw={(roomId) => {
+                        setRoomForm(null);
+                        setEditMode(true);
+                        setEditTarget("rooms");
+                        setDraft({ roomId, points: [] });
+                    }}
+                />
+            )}
+
+            {infoRoom && (
+                <RoomInfoSheet
+                    room={infoRoom}
+                    plants={plantsInRoom(infoRoom.id)}
+                    timezone={timezone}
+                    canEdit={canEdit}
+                    watering={watering}
+                    onClose={() => setInfoRoomId(null)}
+                    onWater={(plantIds) => handleWater(plantIds)}
+                    onEdit={() => {
+                        setInfoRoomId(null);
+                        setEditMode(true);
+                        setEditTarget("rooms");
+                        setPlacingPlantId(null);
+                        setRoomForm({ roomId: infoRoom.id, points: null });
+                    }}
+                />
             )}
         </div>
     );

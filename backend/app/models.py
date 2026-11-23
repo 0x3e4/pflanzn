@@ -383,6 +383,31 @@ class FloorPlan(Base):
     created_at = Column(DateTime, default=func.now(), nullable=False)
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now(), nullable=False)
 
+    rooms = relationship(
+        "FloorPlanRoom", cascade="all, delete-orphan", order_by="FloorPlanRoom.id", lazy="selectin"
+    )
+
+
+class FloorPlanRoom(Base):
+    """A room drawn on a floor plan as a polygon, with the conditions plants live in there.
+    A plant is in a room when its placement lies inside the polygon (nothing is stored on the plant)."""
+    __tablename__ = "floor_plan_rooms"
+
+    id = Column(Integer, primary_key=True, index=True)
+    floor_plan_id = Column(Integer, ForeignKey("floor_plans.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(60), nullable=False)
+    # JSON list of [x, y] pairs, fractions (0..1) of the plan image like plant placements.
+    points = Column(Text, nullable=False)
+    color = Column(String(7), nullable=True)  # "#rrggbb"; null = derived from the id in the UI
+    light = Column(String(16), nullable=True)  # sunny | bright | partial | shade
+    temperature = Column(String(16), nullable=True)  # cool | normal | warm (derived when temperature_c is set)
+    temperature_c = Column(Float, nullable=True)
+    humidity = Column(String(16), nullable=True)  # dry | normal | humid (derived when humidity_pct is set)
+    humidity_pct = Column(Float, nullable=True)
+    ventilation = Column(String(16), nullable=True)  # rarely | sometimes | often
+    created_at = Column(DateTime, default=func.now(), nullable=False)
+    updated_at = Column(DateTime, default=func.now(), onupdate=func.now(), nullable=False)
+
 
 class AppSetting(Base):
     """Instance-wide settings changed from the UI (by admins). Values are JSON;

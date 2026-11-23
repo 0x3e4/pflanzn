@@ -1,15 +1,20 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { DateTime } from "luxon";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import FloorPlanView from "../components/FloorPlanView";
-import { FloorPlan } from "../types/FloorPlan";
+import { FloorPlan, FloorPlanRoom } from "../types/FloorPlan";
 import { Plant } from "../types/Plant";
 
 const mockPlacePlant = vi.fn();
+const mockCreateRoom = vi.fn();
+const mockUpdateRoom = vi.fn();
 vi.mock("../services/FloorPlanService", () => ({
     placePlant: (...args: unknown[]) => mockPlacePlant(...args),
     unplacePlant: vi.fn(),
+    createRoom: (...args: unknown[]) => mockCreateRoom(...args),
+    updateRoom: (...args: unknown[]) => mockUpdateRoom(...args),
+    deleteRoom: vi.fn(),
 }));
 
 const TZ = "UTC";
@@ -31,6 +36,7 @@ const plan: FloorPlan = {
     width: 800,
     height: 400,
     sort_order: 0,
+    rooms: [],
     placements: [
         { plant_id: 1, x: 0.25, y: 0.5 },
         { plant_id: 2, x: 0.5, y: 0.5 },
@@ -161,6 +167,123 @@ describe("FloorPlanView", () => {
             renderView({ plans: [crowded], focusPlantId: 2 });
             expect(screen.getByRole("button", { name: /^Monstera:/ })).toHaveClass("focused");
             expect(screen.getByRole("button", { name: /^Fern:/ })).toBeInTheDocument();
+        });
+    });
+
+    describe("rooms", () => {
+        const bathroom: FloorPlanRoom = {
+            id: 7,
+            name: "Bathroom",
+            points: [
+                [0, 0],
+                [0.4, 0],
+                [0.4, 1],
+                [0, 1],
+            ],
+            color: null,
+            light: "partial",
+            temperature: "warm",
+            temperature_c: null,
+            humidity: "dry",
+            humidity_pct: 37,
+            ventilation: "often",
+        };
+        const withRoom: FloorPlan = { ...plan, rooms: [bathroom] };
+
+        const tapPlan = (x: number, y: number) => {
+            const content = document.querySelector(".floor-plan-content") as HTMLElement;
+            content.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 }) as DOMRect;
+            fireEvent.click(content, { clientX: x, clientY: y });
+        };
+
+        it("draws each room as a tinted polygon with a label", () => {
+            renderView({ plans: [withRoom] });
+            const polygon = document.querySelector(".plan-rooms polygon") as SVGPolygonElement;
+            expect(polygon.getAttribute("points")).toBe("0,0 0.4,0 0.4,1 0,1");
+            expect(polygon.style.getPropertyValue("--room-color")).toMatch(/^#/);
+            expect(screen.getByRole("button", { name: "Room Bathroom" })).toBeInTheDocument();
+        });
+
+        it("tapping a room shows its conditions and the plants in it", () => {
+            const { onWater } = renderView({ plans: [withRoom] });
+            fireEvent.click(screen.getByRole("button", { name: "Room Bathroom" }));
+            const sheet = screen.getByRole("dialog", { name: "Bathroom" });
+            expect(sheet).toHaveTextContent("Partial shade · Warm temperature · Dry air (37 %) · Aired often");
+            // Only the Fern (x 0.25) is inside; Monstera (0.5) and Cactus (0.75) are not.
+            expect(sheet).toHaveTextContent("1 plant · 1 needs water");
+            expect(within(sheet).getByRole("link", { name: "Fern" })).toBeInTheDocument();
+            fireEvent.click(within(sheet).getByRole("button", { name: /Water 1 due/ }));
+            expect(onWater).toHaveBeenCalledWith([1]);
+        });
+
+        it("names the room in a plant's sheet", () => {
+            renderView({ plans: [withRoom] });
+            fireEvent.click(screen.getByRole("button", { name: /^Fern:/ }));
+            expect(screen.getByRole("dialog", { name: "Fern" })).toHaveTextContent("Bathroom · Partial shade");
+        });
+
+        it("draws a new room corner by corner, then asks for its details", async () => {
+            mockCreateRoom.mockResolvedValue({ ...bathroom, id: 8, name: "Kitchen", light: null });
+            const { onPlansChange } = renderView();
+            fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+            fireEvent.click(screen.getByRole("button", { name: "Rooms" }));
+            fireEvent.click(screen.getByRole("button", { name: /Draw room/ }));
+
+            const finish = screen.getByRole("button", { name: /Finish room/ });
+            tapPlan(10, 10);
+            tapPlan(50, 10);
+            expect(finish).toBeDisabled();
+            tapPlan(50, 50);
+            expect(screen.getByRole("button", { name: "Close the room here" })).toBeInTheDocument();
+            fireEvent.click(finish);
+
+            const form = screen.getByRole("dialog", { name: "New room" });
+            fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Kitchen" } });
+            fireEvent.change(within(form).getByLabelText("Measured (%, optional)"), { target: { value: "37" } });
+            // The measured value picks the category.
+            expect(within(form).getByRole("radio", { name: /^Dry/ })).toBeChecked();
+            fireEvent.click(within(form).getByRole("radio", { name: "Often" }));
+            fireEvent.click(within(form).getByRole("button", { name: "Add room" }));
+
+            await waitFor(() => expect(mockCreateRoom).toHaveBeenCalled());
+            expect(mockCreateRoom).toHaveBeenCalledWith(
+                10,
+                expect.objectContaining({
+                    name: "Kitchen",
+                    humidity: "dry",
+                    humidity_pct: 37,
+                    ventilation: "often",
+                    points: [
+                        [0.1, 0.1],
+                        [0.5, 0.1],
+                        [0.5, 0.5],
+                    ],
+                }),
+            );
+            await waitFor(() => expect(onPlansChange).toHaveBeenCalled());
+            expect((onPlansChange.mock.calls[0][0] as FloorPlan[])[0].rooms.map((r) => r.name)).toEqual(["Kitchen"]);
+        });
+
+        it("rejects an impossible humidity before saving", () => {
+            renderView({ plans: [withRoom] });
+            fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+            fireEvent.click(screen.getByRole("button", { name: "Rooms" }));
+            fireEvent.click(screen.getByRole("button", { name: "Edit room Bathroom" }));
+            const form = screen.getByRole("dialog", { name: "Edit room" });
+            const humidity = within(form).getByLabelText("Measured (%, optional)");
+            expect(humidity).toHaveValue("37");
+            fireEvent.change(humidity, { target: { value: "140" } });
+            fireEvent.click(within(form).getByRole("button", { name: "Save room" }));
+            expect(humidity).toHaveAttribute("aria-invalid", "true");
+            expect(mockUpdateRoom).not.toHaveBeenCalled();
+        });
+
+        it("room labels don't catch taps while plants are being placed", () => {
+            mockPlacePlant.mockResolvedValue({ plant_id: 4, x: 0.2, y: 0.5 });
+            renderView({ plans: [withRoom] });
+            fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+            expect(screen.queryByRole("button", { name: /Bathroom/ })).not.toBeInTheDocument();
+            expect(screen.getByText("Bathroom")).toBeInTheDocument();
         });
     });
 

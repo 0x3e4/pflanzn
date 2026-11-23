@@ -1,0 +1,148 @@
+import {
+    FloorPlan,
+    FloorPlanRoom,
+    RoomHumidity,
+    RoomLight,
+    RoomPoint,
+    RoomTemperature,
+    RoomVentilation,
+} from "../types/FloorPlan";
+
+/**
+ * Soft room colours. Blues, violets and warm neutrals: none sits near the red / amber / green
+ * of the watering rings, and the plan shows them as a light tint, so the markers stay readable.
+ */
+export const ROOM_PALETTE = [
+    "#5b9bd5",
+    "#9b7ede",
+    "#e58fb8",
+    "#c9a227",
+    "#4fb3bf",
+    "#7f8fd8",
+    "#b98b6e",
+    "#8fa3b8",
+] as const;
+
+/** A room's own colour, or a stable palette pick from its id (the same on every device). */
+export const roomColor = (room: Pick<FloorPlanRoom, "id" | "color">): string =>
+    room.color ?? ROOM_PALETTE[Math.abs(room.id) % ROOM_PALETTE.length];
+
+/** The palette colour the next new room would get, so a draft already looks like the result. */
+export const nextRoomColor = (plan: FloorPlan): string => {
+    const used = new Set(plan.rooms.map(roomColor));
+    return ROOM_PALETTE.find((c) => !used.has(c)) ?? ROOM_PALETTE[plan.rooms.length % ROOM_PALETTE.length];
+};
+
+/** Even-odd ray casting; points on the plan are fractions, so no scaling is needed. */
+export const pointInPolygon = (x: number, y: number, points: RoomPoint[]): boolean => {
+    let inside = false;
+    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+        const [xi, yi] = points[i];
+        const [xj, yj] = points[j];
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+};
+
+/** The room a spot on the plan lies in. Overlaps go to the smaller room (a closet inside a bedroom). */
+export const roomAt = (plan: FloorPlan, x: number, y: number): FloorPlanRoom | null => {
+    const hits = plan.rooms.filter((room) => room.points.length >= 3 && pointInPolygon(x, y, room.points));
+    if (hits.length <= 1) return hits[0] ?? null;
+    return hits.reduce((a, b) => (polygonArea(b.points) < polygonArea(a.points) ? b : a));
+};
+
+/** The room a plant is placed in, across all plans. */
+export const roomOfPlant = (
+    plans: FloorPlan[],
+    plantId: number,
+): { plan: FloorPlan; room: FloorPlanRoom | null } | null => {
+    for (const plan of plans) {
+        const placement = plan.placements.find((pl) => pl.plant_id === plantId);
+        if (placement) return { plan, room: roomAt(plan, placement.x, placement.y) };
+    }
+    return null;
+};
+
+const signedArea = (points: RoomPoint[]): number => {
+    let area = 0;
+    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+        area += points[j][0] * points[i][1] - points[i][0] * points[j][1];
+    }
+    return area / 2;
+};
+
+export const polygonArea = (points: RoomPoint[]): number => Math.abs(signedArea(points));
+
+/** Where the room's label goes: the area centroid, or the corner average for a degenerate shape. */
+export const roomLabelPoint = (points: RoomPoint[]): RoomPoint => {
+    const area = signedArea(points);
+    if (Math.abs(area) < 1e-6) {
+        const n = points.length || 1;
+        return [points.reduce((s, p) => s + p[0], 0) / n, points.reduce((s, p) => s + p[1], 0) / n];
+    }
+    let cx = 0;
+    let cy = 0;
+    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+        const cross = points[j][0] * points[i][1] - points[i][0] * points[j][1];
+        cx += (points[j][0] + points[i][0]) * cross;
+        cy += (points[j][1] + points[i][1]) * cross;
+    }
+    return [cx / (6 * area), cy / (6 * area)];
+};
+
+export const svgPoints = (points: RoomPoint[]): string => points.map(([x, y]) => `${x},${y}`).join(" ");
+
+// Same thresholds as the server (backend/app/api/routes/floor_plans.py).
+export const humidityLevel = (pct: number): RoomHumidity => (pct < 40 ? "dry" : pct <= 60 ? "normal" : "humid");
+export const temperatureLevel = (celsius: number): RoomTemperature =>
+    celsius < 16 ? "cool" : celsius <= 23 ? "normal" : "warm";
+
+export const LIGHT_LABELS: Record<RoomLight, string> = {
+    sunny: "Direct sun",
+    bright: "Bright, indirect",
+    partial: "Partial shade",
+    shade: "Shade",
+};
+export const TEMPERATURE_LABELS: Record<RoomTemperature, string> = {
+    cool: "Cool",
+    normal: "Normal",
+    warm: "Warm",
+};
+export const TEMPERATURE_HINTS: Record<RoomTemperature, string> = {
+    cool: "under 16 °C",
+    normal: "16–23 °C",
+    warm: "over 23 °C",
+};
+export const HUMIDITY_LABELS: Record<RoomHumidity, string> = {
+    dry: "Dry",
+    normal: "Normal",
+    humid: "Humid",
+};
+export const HUMIDITY_HINTS: Record<RoomHumidity, string> = {
+    dry: "under 40 %",
+    normal: "40–60 %",
+    humid: "over 60 %",
+};
+export const VENTILATION_LABELS: Record<RoomVentilation, string> = {
+    rarely: "Rarely",
+    sometimes: "Sometimes",
+    often: "Often",
+};
+
+const formatNumber = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
+
+/** One line of what's known about a room, e.g. "Bright, indirect · Dry air (37 %) · Aired often". */
+export const describeRoom = (room: FloorPlanRoom): string => {
+    const parts: string[] = [];
+    if (room.light) parts.push(LIGHT_LABELS[room.light]);
+    if (room.temperature) {
+        const value = room.temperature_c !== null ? ` (${formatNumber(room.temperature_c)} °C)` : "";
+        parts.push(`${TEMPERATURE_LABELS[room.temperature]} temperature${value}`);
+    }
+    if (room.humidity) {
+        const value = room.humidity_pct !== null ? ` (${formatNumber(room.humidity_pct)} %)` : "";
+        parts.push(`${HUMIDITY_LABELS[room.humidity]} air${value}`);
+    }
+    if (room.ventilation) parts.push(`Aired ${VENTILATION_LABELS[room.ventilation].toLowerCase()}`);
+    return parts.join(" · ");
+};

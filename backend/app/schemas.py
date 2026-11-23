@@ -535,6 +535,71 @@ class FloorPlanPlacement(BaseModel):
     y: float
 
 
+RoomLight = Literal["sunny", "bright", "partial", "shade"]
+RoomTemperature = Literal["cool", "normal", "warm"]
+RoomHumidity = Literal["dry", "normal", "humid"]
+RoomVentilation = Literal["rarely", "sometimes", "often"]
+# A polygon in plan fractions: at least a triangle, capped so a room can't bloat the plan list.
+RoomPoint = List[float]
+ROOM_MAX_POINTS = 64
+
+
+def _check_room_points(points: Optional[List[RoomPoint]]) -> Optional[List[RoomPoint]]:
+    if points is None:
+        return None
+    if not 3 <= len(points) <= ROOM_MAX_POINTS:
+        raise ValueError(f"A room needs 3 to {ROOM_MAX_POINTS} corners")
+    for point in points:
+        if len(point) != 2 or not all(0 <= v <= 1 for v in point):
+            raise ValueError("Corners are [x, y] pairs between 0 and 1")
+    return [[round(x, 5), round(y, 5)] for x, y in points]
+
+
+class FloorPlanRoomFields(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    color: Optional[str] = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
+    light: Optional[RoomLight] = None
+    temperature: Optional[RoomTemperature] = None
+    temperature_c: Optional[float] = Field(None, ge=-20, le=50)
+    humidity: Optional[RoomHumidity] = None
+    humidity_pct: Optional[float] = Field(None, ge=0, le=100)
+    ventilation: Optional[RoomVentilation] = None
+
+
+class FloorPlanRoomCreate(FloorPlanRoomFields):
+    name: str = Field(..., min_length=1, max_length=60)
+    points: List[RoomPoint]
+
+    @field_validator("points")
+    @classmethod
+    def _valid_points(cls, v):
+        return _check_room_points(v)
+
+
+class FloorPlanRoomUpdate(FloorPlanRoomFields):
+    name: Optional[str] = Field(None, min_length=1, max_length=60)
+    points: Optional[List[RoomPoint]] = None
+
+    @field_validator("points")
+    @classmethod
+    def _valid_points(cls, v):
+        return _check_room_points(v)
+
+
+class FloorPlanRoomResponse(BaseModel):
+    id: int
+    name: str
+    points: List[RoomPoint]
+    color: Optional[str] = None
+    light: Optional[str] = None
+    temperature: Optional[str] = None
+    temperature_c: Optional[float] = None
+    humidity: Optional[str] = None
+    humidity_pct: Optional[float] = None
+    ventilation: Optional[str] = None
+
+
 class FloorPlanResponse(BaseModel):
     id: int
     name: str
@@ -544,6 +609,7 @@ class FloorPlanResponse(BaseModel):
     height: int
     sort_order: int
     placements: List[FloorPlanPlacement] = []
+    rooms: List[FloorPlanRoomResponse] = []
 
 
 class FloorPlanUpdate(BaseModel):

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Rooms on floor plans: draw each room as a shape on the plan (tap its corners) and note its light, temperature, humidity and how often the windows are opened. Temperature and humidity can be a category or a measured value (°C / %), and a measured value sets the category (humidity under 40 % is dry, over 60 % humid; under 16 °C is cool, over 23 °C warm). Every room gets a light colour of its own, and its label opens the room: what it's like, which plants are in it and a button to water the thirsty ones. A plant is in the room its spot on the plan lies in, so moving it moves it to another room; its page and its sheet on the plan name the room. Rooms belong to the floor plan and are members only like it.
 
 ### Changed
 

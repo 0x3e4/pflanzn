@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from PIL import Image
 
-from app.models import FloorPlan, Plant, User
+from app.models import FloorPlan, FloorPlanRoom, Plant, User
 
 # Every app setting with its default: what PUT /api/settings returns besides the key under test.
 ALL_SETTINGS = {
@@ -153,6 +153,100 @@ class TestPlacements:
         update = mock_db.query.return_value.filter.return_value.update.call_args.args[0]
         assert set(update.values()) == {None}
         delete_files.assert_called_once()
+
+
+# ==============================================================================
+# Rooms
+# ==============================================================================
+
+SQUARE = [[0.1, 0.1], [0.5, 0.1], [0.5, 0.5], [0.1, 0.5]]
+
+
+def _room(**overrides):
+    values = dict(id=3, floor_plan_id=1, name="Bad", points='[[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]]')
+    return FloorPlanRoom(**{**values, **overrides})
+
+
+class TestRooms:
+    def _create(self, client, mock_db, body):
+        mock_db.query.return_value.filter.return_value.first.return_value = _plan()
+        mock_db.query.return_value.filter.return_value.count.return_value = 0
+        mock_db.refresh.side_effect = lambda room: setattr(room, "id", 3)
+        return client.post("/api/floor-plans/1/rooms", json=body)
+
+    def test_create_room(self, client, mock_db):
+        response = self._create(client, mock_db, {"name": " Bad ", "points": SQUARE, "light": "partial",
+                                                  "ventilation": "often", "color": "#AABBCC"})
+        assert response.status_code == 200
+        body = response.json()
+        assert body["name"] == "Bad" and body["points"] == SQUARE
+        assert body["light"] == "partial" and body["ventilation"] == "often" and body["color"] == "#aabbcc"
+        room = mock_db.add.call_args.args[0]
+        assert room.floor_plan_id == 1
+
+    @pytest.mark.parametrize(("pct", "level"), [(37, "dry"), (40, "normal"), (60, "normal"), (61, "humid")])
+    def test_measured_humidity_sets_category(self, client, mock_db, pct, level):
+        body = self._create(client, mock_db, {"name": "Bad", "points": SQUARE, "humidity": "humid",
+                                              "humidity_pct": pct}).json()
+        assert body["humidity"] == level and body["humidity_pct"] == pct
+
+    @pytest.mark.parametrize(("celsius", "level"), [(15.5, "cool"), (16, "normal"), (23, "normal"), (24, "warm")])
+    def test_measured_temperature_sets_category(self, client, mock_db, celsius, level):
+        body = self._create(client, mock_db, {"name": "Bad", "points": SQUARE, "temperature_c": celsius}).json()
+        assert body["temperature"] == level
+
+    @pytest.mark.parametrize("body", [
+        {"name": "Bad", "points": SQUARE[:2]},                      # not a polygon
+        {"name": "Bad", "points": [[0.1, 0.1]] * 65},               # too many corners
+        {"name": "Bad", "points": [[0.1, 1.2], [0, 0], [1, 1]]},    # off the plan
+        {"name": "Bad", "points": [[0.1], [0, 0], [1, 1]]},         # not a pair
+        {"name": "", "points": SQUARE},
+        {"name": "Bad", "points": SQUARE, "light": "disco"},
+        {"name": "Bad", "points": SQUARE, "humidity_pct": 120},
+        {"name": "Bad", "points": SQUARE, "color": "red"},
+        {"name": "Bad", "points": SQUARE, "floor_plan_id": 2},
+    ])
+    def test_invalid_room_rejected(self, client, body):
+        assert client.post("/api/floor-plans/1/rooms", json=body).status_code == 422
+
+    def test_room_limit(self, client, mock_db):
+        mock_db.query.return_value.filter.return_value.first.return_value = _plan()
+        mock_db.query.return_value.filter.return_value.count.return_value = 50
+        assert client.post("/api/floor-plans/1/rooms", json={"name": "Bad", "points": SQUARE}).status_code == 400
+
+    def test_update_room(self, client, mock_db):
+        room = _room(humidity="dry", humidity_pct=37.0)
+        mock_db.query.return_value.filter.return_value.first.return_value = room
+        response = client.put("/api/floor-plans/1/rooms/3", json={"name": "Badezimmer", "humidity_pct": None,
+                                                                  "humidity": "humid", "points": SQUARE})
+        assert response.status_code == 200
+        assert (room.name, room.humidity, room.humidity_pct) == ("Badezimmer", "humid", None)
+        assert response.json()["points"] == SQUARE
+
+    def test_update_unknown_room_is_404(self, client, mock_db):
+        mock_db.query.return_value.filter.return_value.first.return_value = None
+        assert client.put("/api/floor-plans/1/rooms/9", json={"name": "x"}).status_code == 404
+
+    def test_delete_room(self, client, mock_db):
+        room = _room()
+        mock_db.query.return_value.filter.return_value.first.return_value = room
+        assert client.delete("/api/floor-plans/1/rooms/3").status_code == 200
+        mock_db.delete.assert_called_once_with(room)
+
+    def test_list_includes_rooms(self, client, mock_db):
+        plan = _plan()
+        plan.rooms = [_room(light="sunny")]
+        mock_db.query.return_value.order_by.return_value.all.return_value = [plan]
+        mock_db.query.return_value.filter.return_value.filter.return_value.all.return_value = []
+        rooms = client.get("/api/floor-plans").json()[0]["rooms"]
+        assert rooms[0]["name"] == "Bad" and rooms[0]["light"] == "sunny" and len(rooms[0]["points"]) == 3
+
+    def test_share_viewer_cannot_see_or_edit_rooms(self, client, mock_db):
+        mock_db.query.return_value.filter.return_value.first.return_value = MagicMock(expires_at=None)
+        with patch("app.core.security.AUTH_MODE", "oidc"):
+            response = client.post("/api/floor-plans/1/rooms", json={"name": "Bad", "points": SQUARE},
+                                   headers={"X-Share-Token": "tok"})
+        assert response.status_code == 404
 
 
 def test_delete_image_variants_stays_inside_uploads(tmp_path):

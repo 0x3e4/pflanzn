@@ -591,3 +591,377 @@
         height: 56px;
     }
 }
+
+/* ==========================================================================
+   Rooms: tinted polygons over the plan, labels, drawing, room sheets
+   ========================================================================== */
+
+/* viewBox 0..1 matches the placement fractions; strokes keep their width at any zoom. */
+.plan-rooms {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+}
+
+.plan-rooms polygon {
+    fill: color-mix(in oklab, var(--room-color) 22%, transparent);
+    stroke: color-mix(in oklab, var(--room-color) 75%, transparent);
+    stroke-width: 2px;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+}
+
+.plan-rooms .plan-room-draft {
+    fill: color-mix(in oklab, var(--room-color) 15%, transparent);
+    stroke: var(--room-color);
+    stroke-dasharray: 6 4;
+}
+
+.plan-room-label {
+    position: absolute;
+    max-width: 140px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in oklab, var(--room-color) 70%, transparent);
+    background: color-mix(in oklab, var(--room-color) 18%, var(--secondary-background-color));
+    color: var(--text-color);
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transform-origin: center;
+}
+
+button.plan-room-label {
+    cursor: pointer;
+}
+
+button.plan-room-label:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+}
+
+/* While drawing, taps go to the plan even where a plant sits. */
+.floor-plan-viewport.drawing .plan-marker {
+    pointer-events: none;
+    opacity: 0.55;
+}
+
+.plan-room-corner {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    padding: 0;
+    border-radius: 50%;
+    border: 2px solid var(--secondary-background-color);
+    background: var(--room-color);
+    box-shadow: 0 1px 4px rgb(var(--shadow-rgb) / 0.4);
+}
+
+/* The first corner closes the room: a bigger target with a ring. */
+.plan-room-corner.first {
+    width: 28px;
+    height: 28px;
+    border: 3px solid var(--room-color);
+    background: var(--secondary-background-color);
+    cursor: pointer;
+}
+
+.floor-plan-edit-target {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 3px;
+    border-radius: 999px;
+    border: 1px solid var(--card-border);
+    background: var(--card-background);
+}
+
+.floor-plan-edit-target button {
+    min-height: 36px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-color);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.floor-plan-edit-target button[aria-pressed="true"] {
+    background: var(--button-primary-bg);
+    color: var(--button-primary-ink);
+}
+
+.floor-plan-draft-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.floor-plan-draft-actions button {
+    flex: 1 1 110px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 12px;
+    border: 1px solid var(--card-border);
+    background: var(--secondary-background-color);
+    color: var(--text-color);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.floor-plan-draft-actions button.primary {
+    background: var(--button-primary-bg);
+    border-color: var(--primary-color);
+    color: var(--button-primary-ink);
+}
+
+.floor-plan-draft-actions button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.floor-plan-tray-item .room-swatch,
+.floor-plan-draw-room svg {
+    width: 48px;
+    height: 48px;
+}
+
+.floor-plan-draw-room svg {
+    padding: 13px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 2px dashed var(--card-border);
+    color: var(--muted-text-color);
+}
+
+.room-swatch {
+    display: inline-block;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 1px solid rgb(var(--shadow-rgb) / 0.25);
+}
+
+.plan-sheet-room {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: -4px 0 12px;
+    font-size: 0.9rem;
+    color: var(--muted-text-color);
+}
+
+.plan-sheet-room strong {
+    color: var(--text-color);
+}
+
+.room-sheet {
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.room-sheet-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 4px 48px 12px 0;
+}
+
+.room-sheet-title .room-swatch {
+    width: 18px;
+    height: 18px;
+}
+
+.room-sheet form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.room-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.room-field label {
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.room-field--inline {
+    margin-top: -8px;
+}
+
+.room-field--inline label {
+    font-weight: 400;
+    color: var(--muted-text-color);
+}
+
+.room-field input {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--input-border);
+    background: var(--input-background);
+    color: var(--text-color);
+    font: inherit;
+    font-size: max(1rem, 1em);
+}
+
+.room-field--inline input {
+    max-width: 140px;
+}
+
+.room-field input[aria-invalid="true"] {
+    border-color: var(--tertiary-color);
+}
+
+.room-field-error {
+    font-size: 0.85rem;
+    color: var(--tertiary-color);
+}
+
+.room-choice {
+    margin: 0;
+    padding: 0;
+    border: none;
+    min-width: 0;
+}
+
+.room-choice legend {
+    padding: 0;
+    margin-bottom: 6px;
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.room-choice-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.room-choice-option {
+    position: relative;
+    cursor: pointer;
+}
+
+/* The radio stays in the accessibility tree and takes focus; the pill shows its state. */
+.room-choice-option input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.room-choice-option > span {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 4px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--card-border);
+    background: var(--card-background);
+    font-size: 0.9rem;
+    line-height: 1.2;
+}
+
+.room-choice-option > span small {
+    font-size: 0.7rem;
+    color: var(--muted-text-color);
+}
+
+.room-choice-option input:checked + span {
+    border-color: var(--primary-color);
+    background: var(--button-primary-bg);
+    color: var(--button-primary-ink);
+    font-weight: 600;
+}
+
+.room-choice-option input:checked + span small {
+    color: inherit;
+}
+
+.room-choice-option input:focus-visible + span {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+}
+
+.room-color-option > span {
+    flex-direction: row;
+    gap: 6px;
+    min-width: 40px;
+    padding: 4px 10px;
+}
+
+.room-color-option .room-swatch {
+    width: 20px;
+    height: 20px;
+}
+
+.room-sheet .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.room-sheet-conditions {
+    margin: 0 0 6px;
+}
+
+.room-sheet-count {
+    margin: 0 0 8px;
+    font-weight: 600;
+}
+
+.room-sheet-plants {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin: 0 0 14px;
+    padding: 0;
+    list-style: none;
+}
+
+.room-sheet-plants a {
+    color: var(--text-color);
+}
+
+.room-sheet-due {
+    margin-left: 4px;
+    color: var(--octal-color);
+}
+
+/* High contrast: tints vanish, so outline the rooms with system colours. */
+@media (forced-colors: active) {
+    .plan-rooms polygon {
+        fill: none;
+        stroke: CanvasText;
+    }
+
+    .room-choice-option input:checked + span {
+        outline: 2px solid Highlight;
+    }
+}

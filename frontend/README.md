@@ -58,6 +58,7 @@ src/
 │   ├── LlmProviderPicker.tsx  # "Which AI?" when the server has several providers
 │   ├── PhotoDropOverlay.tsx   # Dashed frame while photos are dragged onto the plants list
 │   ├── FloorPlanView.tsx, FloorPlansPanel.tsx
+│   ├── FloorPlanRoomSheet.tsx # Room details and the room form on a floor plan
 │   ├── ErrorBoundary.tsx, OfflineBanner.tsx, LoadingOverlay.tsx
 │   ├── LoginHint.tsx         # "Sign in to …" line in place of actions signed-out visitors can't use
 │   └── ...
@@ -85,6 +86,7 @@ src/
 │   ├── authRedirect.ts
 │   ├── busyOverlay.ts        # withBusy(): global loading overlay for uploads and identification
 │   ├── floorPlanClusters.ts  # Groups floor-plan markers that would overlap
+│   ├── floorPlanRooms.ts     # Room geometry (which room a plant is in), colours and labels
 │   ├── locationLocalImport.ts # One-time move of pre-2.0 location tags/notes/harvest times from localStorage to the API
 │   └── wateringSchedule.ts   # Due/overdue calculation for the per-plant watering interval
 ├── hooks/              # Custom React hooks

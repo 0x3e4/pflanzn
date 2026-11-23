@@ -32,6 +32,7 @@ import { fetchTags, deleteTag } from "../services/TagService";
 import { fetchWeatherConfigs, WeatherConfig } from "../services/WeatherService";
 import { fetchFloorPlans } from "../services/FloorPlanService";
 import { FloorPlan } from "../types/FloorPlan";
+import { describeRoom, roomColor, roomOfPlant } from "../services/floorPlanRooms";
 import { useShare } from "../context/ShareContext";
 import { Plant } from "../types/Plant";
 import { Tag } from "../types/Tag";
@@ -1415,16 +1416,33 @@ export default function PlantDetails() {
                         <div className="plant-outdoor-section">
                             <h4>Floor plan</h4>
                             {(() => {
-                                const plan = floorPlans.find((p) =>
-                                    p.placements.some((pl) => pl.plant_id === plant.id),
-                                );
+                                const spot = roomOfPlant(floorPlans, plant.id);
+                                const plan = spot?.plan;
+                                const room = spot?.room ?? null;
+                                const conditions = room ? describeRoom(room) : "";
                                 const openPlan = (place: boolean) =>
                                     navigate("/plants", {
                                         state: { floorPlan: { plantId: plant.id, planId: plan?.id, place } },
                                     });
                                 return (
                                     <div className="plant-interval-row">
-                                        <span>{plan ? `On ${plan.name}` : "Not placed yet"}</span>
+                                        <span>
+                                            {plan ? `On ${plan.name}` : "Not placed yet"}
+                                            {room && (
+                                                <>
+                                                    {" · "}
+                                                    <span
+                                                        className="room-swatch"
+                                                        style={{ background: roomColor(room) }}
+                                                        aria-hidden="true"
+                                                    />{" "}
+                                                    <strong>{room.name}</strong>
+                                                    {conditions && (
+                                                        <span className="plant-room-conditions">{conditions}</span>
+                                                    )}
+                                                </>
+                                            )}
+                                        </span>
                                         {plan && (
                                             <button className="update-btn" onClick={() => openPlan(false)}>
                                                 <FontAwesomeIcon icon={faMap} /> Show

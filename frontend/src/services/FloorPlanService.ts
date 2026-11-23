@@ -1,5 +1,12 @@
 import apiClient from "./apiClient";
-import { AppSettings, FloorPlan, FloorPlanPlacement, FloorPlanUpdateInput } from "../types/FloorPlan";
+import {
+    AppSettings,
+    FloorPlan,
+    FloorPlanPlacement,
+    FloorPlanRoom,
+    FloorPlanRoomInput,
+    FloorPlanUpdateInput,
+} from "../types/FloorPlan";
 
 const API_BASE = "/floor-plans";
 
@@ -49,6 +56,24 @@ export const placePlant = async (
 
 export const unplacePlant = async (plantId: number): Promise<void> => {
     await apiClient.delete(`${API_BASE}/placements/${plantId}`);
+};
+
+export const createRoom = async (planId: number, input: FloorPlanRoomInput): Promise<FloorPlanRoom> => {
+    const response = await apiClient.post<FloorPlanRoom>(`${API_BASE}/${planId}/rooms`, input);
+    return response.data;
+};
+
+export const updateRoom = async (
+    planId: number,
+    roomId: number,
+    input: FloorPlanRoomInput,
+): Promise<FloorPlanRoom> => {
+    const response = await apiClient.put<FloorPlanRoom>(`${API_BASE}/${planId}/rooms/${roomId}`, input);
+    return response.data;
+};
+
+export const deleteRoom = async (planId: number, roomId: number): Promise<void> => {
+    await apiClient.delete(`${API_BASE}/${planId}/rooms/${roomId}`);
 };
 
 // Instance-wide settings (admin-only; open in AUTH_MODE=no).

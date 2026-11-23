@@ -39,5 +39,28 @@ each plant is and which ones need water, which helps when someone else waters fo
   zoom and tap to place.
 - A plant's page links to its spot on the plan.
 
+### Rooms
+
+Draw your rooms on a plan to note what the plants in them live with. Under **Edit → Rooms**, tap
+**Draw room**, tap the plan at each corner of the room and finish it (or tap the first corner
+again). L-shaped rooms work too. Then give the room a name and what you know about it:
+
+| Detail | Choices |
+| --- | --- |
+| Light | Direct sun, bright and indirect, partial shade, shade |
+| Temperature | Cool (under 16 °C), normal, warm (over 23 °C), or a measured value in °C |
+| Humidity | Dry (under 40 %), normal, humid (over 60 %), or a measured value in % |
+| Windows opened | Rarely, sometimes, often |
+
+Everything is optional. A measured value sets the category: a hygrometer showing 37 % makes the
+room *dry*, which suits cacti and succulents but gives ferns or Calatheas brown leaf tips.
+
+Each room is shaded in a light colour of its own (pick another one in the room's form if you
+like). Tap a room's label to see what it's like, which plants are in it and to water the ones
+that are due. A plant belongs to the room its spot lies in, so moving it on the plan moves it to
+the other room; where rooms overlap, the smaller one counts. The plant's page and its sheet on
+the plan name its room. **Redraw** in the room's form changes the outline without losing the
+details.
+
 Floor plans show the inside of someone's home, so they are for logged-in members only. They never
 appear on share links or to anonymous visitors, and the offline cache never stores them.

@@ -5,6 +5,7 @@ unlike the plant collection it is never visible to share-link viewers or anonymo
 readers — every route here goes through `require_floor_plans`, and /api/uploads
 applies the same rule to the plan images.
 """
+import json
 import logging
 import os
 import re
@@ -17,8 +18,16 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.security import AUDIENCE_MEMBER, require_read_access, require_write_access
 from app.database import get_db
-from app.models import FloorPlan, Plant
-from app.schemas import FloorPlanPlacement, FloorPlanPlacementUpdate, FloorPlanResponse, FloorPlanUpdate
+from app.models import FloorPlan, FloorPlanRoom, Plant
+from app.schemas import (
+    FloorPlanPlacement,
+    FloorPlanPlacementUpdate,
+    FloorPlanResponse,
+    FloorPlanRoomCreate,
+    FloorPlanRoomResponse,
+    FloorPlanRoomUpdate,
+    FloorPlanUpdate,
+)
 from app.services import app_settings
 from app.utils.uploads import (
     UploadRejected,
@@ -38,6 +47,7 @@ FLOOR_PLAN_VARIANTS = {"original": 2560, "medium": 1280, "thumb": 320}
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 MAX_PIXELS = 40_000_000
 MAX_FLOOR_PLANS = 50
+MAX_ROOMS_PER_PLAN = 50
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -76,6 +86,34 @@ def _store_image(upload: UploadFile) -> tuple[str, int, int]:
     return f"floorplans/{base_name}", width, height
 
 
+def humidity_level(pct: float) -> str:
+    """Relative humidity → category; most tropical houseplants want 40 % or more."""
+    return "dry" if pct < 40 else "normal" if pct <= 60 else "humid"
+
+
+def temperature_level(celsius: float) -> str:
+    return "cool" if celsius < 16 else "normal" if celsius <= 23 else "warm"
+
+
+def _room_response(room: FloorPlanRoom) -> FloorPlanRoomResponse:
+    try:
+        points = json.loads(room.points)
+    except (TypeError, ValueError):
+        points = []
+    return FloorPlanRoomResponse(
+        id=room.id,
+        name=room.name,
+        points=points,
+        color=room.color,
+        light=room.light,
+        temperature=room.temperature,
+        temperature_c=room.temperature_c,
+        humidity=room.humidity,
+        humidity_pct=room.humidity_pct,
+        ventilation=room.ventilation,
+    )
+
+
 def _response(plan: FloorPlan, placements: List[FloorPlanPlacement]) -> FloorPlanResponse:
     return FloorPlanResponse(
         id=plan.id,
@@ -86,6 +124,7 @@ def _response(plan: FloorPlan, placements: List[FloorPlanPlacement]) -> FloorPla
         height=plan.height,
         sort_order=plan.sort_order,
         placements=placements,
+        rooms=[_room_response(room) for room in plan.rooms or []],
     )
 
 
@@ -215,3 +254,76 @@ def unplace_plant(plant_id: int, db: Session = Depends(get_db), _=Depends(requir
     plant.floor_plan_id = plant.plan_x = plant.plan_y = None
     db.commit()
     return {"message": "Plant removed from its floor plan"}
+
+
+# ==============================================================================
+# Rooms
+# ==============================================================================
+
+def _get_room(db: Session, plan_id: int, room_id: int) -> FloorPlanRoom:
+    room = (
+        db.query(FloorPlanRoom)
+        .filter(FloorPlanRoom.id == room_id, FloorPlanRoom.floor_plan_id == plan_id)
+        .first()
+    )
+    if not room:
+        raise HTTPException(status_code=404, detail="Room not found")
+    return room
+
+
+def _apply_room_fields(room: FloorPlanRoom, fields: dict) -> None:
+    if "name" in fields:
+        name = _clean(fields["name"], 60)
+        if not name:
+            raise HTTPException(status_code=400, detail="Name is required")
+        room.name = name
+    if fields.get("points") is not None:
+        room.points = json.dumps(fields["points"])
+    if "color" in fields:
+        room.color = fields["color"].lower() if fields["color"] else None
+    for key in ("light", "temperature", "temperature_c", "humidity", "humidity_pct", "ventilation"):
+        if key in fields:
+            setattr(room, key, fields[key])
+    # A measured value decides the category, so the two can't disagree.
+    if room.humidity_pct is not None:
+        room.humidity = humidity_level(room.humidity_pct)
+    if room.temperature_c is not None:
+        room.temperature = temperature_level(room.temperature_c)
+
+
+@router.post("/{plan_id}/rooms", response_model=FloorPlanRoomResponse)
+def create_room(
+    plan_id: int, payload: FloorPlanRoomCreate, db: Session = Depends(get_db), _=Depends(require_write_access)
+):
+    plan = _get_plan(db, plan_id)
+    if db.query(FloorPlanRoom).filter(FloorPlanRoom.floor_plan_id == plan.id).count() >= MAX_ROOMS_PER_PLAN:
+        raise HTTPException(status_code=400, detail=f"At most {MAX_ROOMS_PER_PLAN} rooms per floor plan")
+    room = FloorPlanRoom(floor_plan_id=plan.id)
+    _apply_room_fields(room, payload.model_dump())
+    db.add(room)
+    db.commit()
+    db.refresh(room)
+    return _room_response(room)
+
+
+@router.put("/{plan_id}/rooms/{room_id}", response_model=FloorPlanRoomResponse)
+def update_room(
+    plan_id: int,
+    room_id: int,
+    payload: FloorPlanRoomUpdate,
+    db: Session = Depends(get_db),
+    _=Depends(require_write_access),
+):
+    room = _get_room(db, plan_id, room_id)
+    _apply_room_fields(room, payload.model_dump(exclude_unset=True))
+    db.commit()
+    db.refresh(room)
+    return _room_response(room)
+
+
+@router.delete("/{plan_id}/rooms/{room_id}")
+def delete_room(plan_id: int, room_id: int, db: Session = Depends(get_db), _=Depends(require_write_access)):
+    room = _get_room(db, plan_id, room_id)
+    db.delete(room)
+    db.commit()
+    return {"message": "Room deleted"}

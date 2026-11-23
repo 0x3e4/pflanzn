@@ -1387,3 +1387,20 @@ body.modal-open {
 .plant-species-facts a svg {
     font-size: 0.75em;
 }
+
+/* Floor plan row: the room a plant is placed in and what it's like there. */
+.plant-outdoor-section .room-swatch {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 1px solid rgb(var(--shadow-rgb) / 0.25);
+    vertical-align: -1px;
+}
+
+.plant-room-conditions {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.85rem;
+    color: var(--muted-text-color);
+}
