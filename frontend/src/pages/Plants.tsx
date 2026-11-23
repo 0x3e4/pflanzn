@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import LoginHint from "../components/LoginHint";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -25,6 +25,15 @@ import EditableDiv from "../components/EditableDiv";
 import FloorPlanView from "../components/FloorPlanView";
 import { fetchFloorPlans } from "../services/FloorPlanService";
 import { FloorPlan } from "../types/FloorPlan";
+import {
+    describeRoomHashtag,
+    hashtagKey,
+    plantRoomKeys,
+    ROOM_HASHTAG_ID_BASE,
+    roomColor,
+    RoomHashtag,
+    roomHashtags,
+} from "../services/floorPlanRooms";
 import { useShare } from "../context/ShareContext";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -66,6 +75,15 @@ import { useUiPreferences } from "../hooks/useUiPreferences";
 // A grid card is about this wide (auto-fill columns of 240px and up), so the browser picks
 // the 300px thumb on ordinary screens and the 800px one on HiDPI ones.
 const CARD_WIDTH = 300;
+
+/** One dot per room in its colour, so same-named rooms on different plans tell apart. */
+const RoomDots = ({ hashtag }: { hashtag: RoomHashtag }) => (
+    <span className="hashtag-room-dots" aria-hidden="true">
+        {hashtag.rooms.map(({ room }) => (
+            <span key={room.id} className="hashtag-room-dot" style={{ background: roomColor(room) }} />
+        ))}
+    </span>
+);
 
 export default function Plants() {
     const [plants, setPlants] = useState<Plant[]>([]);
@@ -145,6 +163,27 @@ export default function Plants() {
     const { imageQuality } = useUiPreferences();
     // Floor plans show the inside of someone's home: members only (the API enforces it too).
     const canSeePlans = floorPlansEnabled && !isShareAccess && (authMode === "no" || isLoggedIn);
+    // Rooms act as hashtags of the plants in them (members only: share viewers get no plans).
+    const hashtagRooms = useMemo(
+        () => (canSeePlans && floorPlans ? roomHashtags(floorPlans, allTags) : []),
+        [canSeePlans, floorPlans, allTags],
+    );
+    const roomKeyByPlant = useMemo(
+        () => (canSeePlans && floorPlans ? plantRoomKeys(floorPlans) : new Map<number, string>()),
+        [canSeePlans, floorPlans],
+    );
+    // The selected hashtag by name: a tag and a room of the same name are one hashtag, so a plant
+    // matches it through any tag of that name or the room it stands in.
+    const selectedHashtagKey =
+        selectedTagId === null || selectedTagId === -1 || selectedTagId === -2
+            ? undefined
+            : selectedTagId > 0
+              ? (() => {
+                    const tag = allTags.find((t) => t.id === selectedTagId);
+                    return tag ? hashtagKey(tag.name) : undefined;
+                })()
+              : hashtagRooms.find((h) => h.rooms.some((r) => ROOM_HASHTAG_ID_BASE - r.room.id === selectedTagId))
+                    ?.key;
     const canEditPlans = authMode === "no" || isLoggedIn;
     const effectiveViewMode: PlantsViewMode = viewMode === "plan" && !canSeePlans ? "grid" : viewMode;
 
@@ -227,7 +266,24 @@ export default function Plants() {
     useEffect(() => {
         if (!canSeePlans) return;
         fetchFloorPlans()
-            .then(setFloorPlans)
+            .then((plans) => {
+                setFloorPlans(plans);
+                // Room hashtags exist once the plans are here: open a ?tag= link to a room that has
+                // no tag of its own, and drop a remembered room hashtag whose room is gone.
+                const hashtags = roomHashtags(plans, []);
+                const linked = linkedTagName.current
+                    ? hashtags.find((h) => h.key === hashtagKey(linkedTagName.current!))
+                    : undefined;
+                setSelectedTagId((current) =>
+                    current === null && linked
+                        ? linked.id
+                        : current !== null &&
+                            current <= ROOM_HASHTAG_ID_BASE &&
+                            !hashtags.some((h) => h.rooms.some((r) => ROOM_HASHTAG_ID_BASE - r.room.id === current))
+                          ? null
+                          : current,
+                );
+            })
             .catch((err) => toast.error(extractErrorMessage(err, "Failed to load floor plans.")));
     }, [canSeePlans]);
 
@@ -551,10 +607,17 @@ export default function Plants() {
                 selectedTagId === -1
                     ? p.is_archived
                     : selectedTagId === -2
-                      ? !p.is_archived && (!p.tags || p.tags.length === 0)
+                      ? !p.is_archived && (!p.tags || p.tags.length === 0) && !roomKeyByPlant.has(p.id)
                       : selectedTagId === null
                         ? !p.is_archived
-                        : !p.is_archived && p.tags?.some((t) => t.id === selectedTagId);
+                        : !p.is_archived &&
+                          (p.tags?.some(
+                              (t) =>
+                                  t.id === selectedTagId ||
+                                  (selectedHashtagKey !== undefined && hashtagKey(t.name) === selectedHashtagKey),
+                          ) ||
+                              (selectedHashtagKey !== undefined &&
+                                  roomKeyByPlant.get(p.id) === selectedHashtagKey));
 
             const filterValue = filterMode === "species" ? p.species : p.name;
             const matchesFilterValue = !selectedFilterValue || filterValue === selectedFilterValue;
@@ -706,16 +769,42 @@ export default function Plants() {
                             >
                                 #all
                             </span>
-                            {allTags.map((tag) => (
-                                <span
-                                    key={tag.id}
-                                    className={`hashtag ${selectedTagId === tag.id ? "active" : ""}`}
-                                    onClick={() => setSelectedTagId(tag.id)}
-                                >
-                                    #{tag.name}
-                                </span>
-                            ))}
-                            {plants.some((p) => !p.is_archived && (!p.tags || p.tags.length === 0)) && (
+                            {allTags.map((tag) => {
+                                const rooms = hashtagRooms.find((h) => h.tagged && h.id === tag.id);
+                                const active =
+                                    selectedTagId === tag.id ||
+                                    (selectedTagId !== null &&
+                                        selectedTagId <= ROOM_HASHTAG_ID_BASE &&
+                                        selectedHashtagKey === hashtagKey(tag.name));
+                                return (
+                                    <span
+                                        key={tag.id}
+                                        className={`hashtag ${active ? "active" : ""}`}
+                                        onClick={() => setSelectedTagId(tag.id)}
+                                        title={rooms ? `#${tag.name} and ${describeRoomHashtag(rooms)}` : undefined}
+                                    >
+                                        #{tag.name}
+                                        {rooms && <RoomDots hashtag={rooms} />}
+                                    </span>
+                                );
+                            })}
+                            {hashtagRooms
+                                .filter((h) => !h.tagged)
+                                .sort((a, b) => a.name.localeCompare(b.name))
+                                .map((h) => (
+                                    <span
+                                        key={h.id}
+                                        className={`hashtag hashtag-room ${selectedHashtagKey === h.key ? "active" : ""}`}
+                                        onClick={() => setSelectedTagId(h.id)}
+                                        title={describeRoomHashtag(h)}
+                                    >
+                                        #{h.name}
+                                        <RoomDots hashtag={h} />
+                                    </span>
+                                ))}
+                            {plants.some(
+                                (p) => !p.is_archived && (!p.tags || p.tags.length === 0) && !roomKeyByPlant.has(p.id),
+                            ) && (
                                 <span
                                     className={`hashtag ${selectedTagId === -2 ? "active" : ""}`}
                                     onClick={() => setSelectedTagId(-2)}

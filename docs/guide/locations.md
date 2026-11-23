@@ -63,5 +63,13 @@ the other room; where rooms overlap, the smaller one counts. The plant's page an
 the plan name its room. **Redraw** in the room's form changes the outline without losing the
 details.
 
+**Rooms are hashtags too.** On the plants list every room is a hashtag of the plants standing in
+it: *Bedroom* shows up as `#bedroom`. If you already have a tag of that name (case, spaces, `_` and
+`-` don't matter, so `#living_room` matches *Living room*), the two are one hashtag: it lists the
+plants with the tag and the plants in the room. A coloured dot per room marks these hashtags; when
+two plans both have a *Bedroom*, the hashtag covers both and shows both rooms' colours. Nothing is
+added to the plants' tags, and like the plans, room hashtags are only shown to members. On a
+plant's page the room is a hashtag link to that list.
+
 Floor plans show the inside of someone's home, so they are for logged-in members only. They never
 appear on share links or to anonymous visitors, and the offline cache never stores them.

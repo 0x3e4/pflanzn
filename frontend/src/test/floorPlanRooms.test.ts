@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import { FloorPlan, FloorPlanRoom, RoomPoint } from "../types/FloorPlan";
 import {
     describeRoom,
+    describeRoomHashtag,
+    hashtagKey,
     humidityLevel,
+    plantRoomKeys,
+    ROOM_HASHTAG_ID_BASE,
+    roomHashtags,
     nextRoomColor,
     pointInPolygon,
     ROOM_PALETTE,
@@ -106,5 +111,49 @@ describe("floorPlanRooms", () => {
                 }),
             ),
         ).toBe("Bright, indirect · Normal temperature (21.5 °C) · Dry air (37 %)");
+    });
+
+    describe("rooms as hashtags", () => {
+        const flat = {
+            ...plan(
+                [
+                    room(1, square(0, 0, 0.5, 1), { name: "Schlafzimmer" }),
+                    room(2, square(0.5, 0, 1, 1), { name: "Living room" }),
+                ],
+                [
+                    { plant_id: 10, x: 0.2, y: 0.5 },
+                    { plant_id: 11, x: 0.8, y: 0.5 },
+                ],
+            ),
+            id: 1,
+            name: "Wohnung",
+        };
+        const cottage = {
+            ...plan([room(3, square(0, 0, 1, 1), { name: "schlafzimmer" })], [{ plant_id: 12, x: 0.5, y: 0.5 }]),
+            id: 2,
+            name: "Ferienhaus",
+        };
+
+        it("treats case, spaces, _ and - alike", () => {
+            expect(hashtagKey("Living room")).toBe(hashtagKey("living_room"));
+            expect(hashtagKey("#LivingRoom")).toBe(hashtagKey("living-room"));
+            expect(hashtagKey("Schlafzimmer")).not.toBe(hashtagKey("Bad"));
+        });
+
+        it("joins a room with the tag of its name, and same-named rooms across plans", () => {
+            const [bedroom, living] = roomHashtags([flat, cottage], [{ id: 5, name: "schlafzimmer" }]);
+            expect(bedroom).toMatchObject({ id: 5, name: "schlafzimmer", tagged: true });
+            expect(bedroom.rooms.map((r) => `${r.plan.name}/${r.room.id}`)).toEqual(["Wohnung/1", "Ferienhaus/3"]);
+            expect(describeRoomHashtag(bedroom)).toBe("Room Schlafzimmer / schlafzimmer on Wohnung, Ferienhaus");
+            // No tag of that name: a hashtag of its own, with an id derived from the room.
+            expect(living).toMatchObject({ id: ROOM_HASHTAG_ID_BASE - 2, name: "living_room", tagged: false });
+        });
+
+        it("knows which room each placed plant stands in", () => {
+            const keys = plantRoomKeys([flat, cottage]);
+            expect(keys.get(10)).toBe(hashtagKey("schlafzimmer"));
+            expect(keys.get(12)).toBe(hashtagKey("schlafzimmer"));
+            expect(keys.get(11)).toBe(hashtagKey("living room"));
+        });
     });
 });

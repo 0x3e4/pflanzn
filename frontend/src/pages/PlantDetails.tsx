@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { Link, useParams, useNavigate } from "react-router-dom";
 import {
     fetchSinglePlant,
     deletePlant,
@@ -32,7 +32,7 @@ import { fetchTags, deleteTag } from "../services/TagService";
 import { fetchWeatherConfigs, WeatherConfig } from "../services/WeatherService";
 import { fetchFloorPlans } from "../services/FloorPlanService";
 import { FloorPlan } from "../types/FloorPlan";
-import { describeRoom, roomColor, roomOfPlant } from "../services/floorPlanRooms";
+import { describeRoom, hashtagKey, roomColor, roomHashtagName, roomOfPlant } from "../services/floorPlanRooms";
 import { useTemperatureUnit } from "../hooks/useUiPreferences";
 import { useShare } from "../context/ShareContext";
 import { Plant } from "../types/Plant";
@@ -1422,39 +1422,56 @@ export default function PlantDetails() {
                                 const plan = spot?.plan;
                                 const room = spot?.room ?? null;
                                 const conditions = room ? describeRoom(room, temperatureUnit) : "";
+                                // The room as a hashtag: a tag of the same name if there is one.
+                                const roomTag = room
+                                    ? (availableTags.find((t) => hashtagKey(t.name) === hashtagKey(room.name))?.name ??
+                                      roomHashtagName(room.name))
+                                    : null;
                                 const openPlan = (place: boolean) =>
                                     navigate("/plants", {
                                         state: { floorPlan: { plantId: plant.id, planId: plan?.id, place } },
                                     });
                                 return (
-                                    <div className="plant-interval-row">
-                                        <span>
-                                            {plan ? `On ${plan.name}` : "Not placed yet"}
-                                            {room && (
+                                    <div className="plant-plan-spot">
+                                        <p className="plant-plan-where">
+                                            {plan ? (
+                                                <>
+                                                    On <strong>{plan.name}</strong>
+                                                </>
+                                            ) : (
+                                                "Not placed yet"
+                                            )}
+                                            {room && roomTag && (
                                                 <>
                                                     {" · "}
-                                                    <span
-                                                        className="room-swatch"
-                                                        style={{ background: roomColor(room) }}
-                                                        aria-hidden="true"
-                                                    />{" "}
-                                                    <strong>{room.name}</strong>
-                                                    {conditions && (
-                                                        <span className="plant-room-conditions">{conditions}</span>
-                                                    )}
+                                                    <Link
+                                                        to={`/plants?tag=${encodeURIComponent(roomTag)}`}
+                                                        className="plant-room-hashtag"
+                                                        title={`Plants in ${room.name}`}
+                                                    >
+                                                        <span
+                                                            className="room-swatch"
+                                                            style={{ background: roomColor(room) }}
+                                                            aria-hidden="true"
+                                                        />
+                                                        #{roomTag}
+                                                    </Link>
                                                 </>
                                             )}
-                                        </span>
-                                        {plan && (
-                                            <button className="update-btn" onClick={() => openPlan(false)}>
-                                                <FontAwesomeIcon icon={faMap} /> Show
-                                            </button>
-                                        )}
-                                        {(authMode === "no" || isLoggedIn) && (
-                                            <button className="update-btn" onClick={() => openPlan(true)}>
-                                                <FontAwesomeIcon icon={faLocationDot} /> {plan ? "Move" : "Place"}
-                                            </button>
-                                        )}
+                                        </p>
+                                        {conditions && <p className="plant-room-conditions">{conditions}</p>}
+                                        <div className="plant-plan-actions">
+                                            {plan && (
+                                                <button className="update-btn" onClick={() => openPlan(false)}>
+                                                    <FontAwesomeIcon icon={faMap} /> Show
+                                                </button>
+                                            )}
+                                            {(authMode === "no" || isLoggedIn) && (
+                                                <button className="update-btn" onClick={() => openPlan(true)}>
+                                                    <FontAwesomeIcon icon={faLocationDot} /> {plan ? "Move" : "Place"}
+                                                </button>
+                                            )}
+                                        </div>
                                     </div>
                                 );
                             })()}

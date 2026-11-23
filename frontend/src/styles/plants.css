@@ -393,6 +393,25 @@
     color: var(--text-on-fill);
 }
 
+/* Rooms on the floor plans as hashtags: one dot per room in its colour. */
+.hashtag-room-dots {
+    display: inline-flex;
+    gap: 2px;
+    margin-left: 6px;
+    vertical-align: 1px;
+}
+
+.hashtag-room-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px rgb(var(--shadow-rgb) / 0.25);
+}
+
+.hashtag.active .hashtag-room-dot {
+    box-shadow: 0 0 0 1.5px var(--text-on-fill);
+}
+
 .plant-sort-container,
 .plant-filter-dropdown {
     display: flex;

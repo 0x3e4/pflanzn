@@ -64,6 +64,77 @@ export const roomOfPlant = (
     return null;
 };
 
+// --- Rooms as hashtags ---------------------------------------------------------------
+// A room acts like a tag of the plants standing in it. A tag with the same name (any case,
+// spaces, "_" or "-") and the room are one hashtag; rooms without such a tag get one of their own.
+
+/** "Living room", "living_room" and "#LivingRoom" are the same hashtag. */
+export const hashtagKey = (name: string): string =>
+    name
+        .trim()
+        .replace(/^#/, "")
+        .toLocaleLowerCase()
+        .replace(/[\s_-]+/g, "");
+
+/** How a room without a tag of its own is written as one: "Living room" → "living_room". */
+export const roomHashtagName = (roomName: string): string => roomName.trim().toLocaleLowerCase().replace(/\s+/g, "_");
+
+/** Ids of room hashtags that have no tag of their own: far below the special filters (-1, -2). */
+export const ROOM_HASHTAG_ID_BASE = -1000;
+
+export interface RoomHashtag {
+    /** The tag's id, or ROOM_HASHTAG_ID_BASE - the first room's id when there is no such tag. */
+    id: number;
+    key: string;
+    name: string;
+    /** True when a real tag has this name too. */
+    tagged: boolean;
+    rooms: { plan: FloorPlan; room: FloorPlanRoom }[];
+}
+
+export const roomHashtags = (plans: FloorPlan[], tags: { id: number; name: string }[]): RoomHashtag[] => {
+    const byKey = new Map<string, RoomHashtag>();
+    for (const plan of plans) {
+        for (const room of plan.rooms) {
+            const key = hashtagKey(room.name);
+            if (!key) continue;
+            const entry = byKey.get(key);
+            if (entry) {
+                entry.rooms.push({ plan, room });
+                continue;
+            }
+            const tag = tags.find((t) => hashtagKey(t.name) === key);
+            byKey.set(key, {
+                id: tag ? tag.id : ROOM_HASHTAG_ID_BASE - room.id,
+                key,
+                name: tag ? tag.name : roomHashtagName(room.name),
+                tagged: Boolean(tag),
+                rooms: [{ plan, room }],
+            });
+        }
+    }
+    return [...byKey.values()];
+};
+
+/** The hashtag key of the room each placed plant stands in. */
+export const plantRoomKeys = (plans: FloorPlan[]): Map<number, string> => {
+    const keys = new Map<number, string>();
+    for (const plan of plans) {
+        for (const placement of plan.placements) {
+            const room = roomAt(plan, placement.x, placement.y);
+            if (room) keys.set(placement.plant_id, hashtagKey(room.name));
+        }
+    }
+    return keys;
+};
+
+/** "Bedroom on Flat, Holiday home" — which rooms a hashtag stands for. */
+export const describeRoomHashtag = (hashtag: RoomHashtag): string => {
+    const names = [...new Set(hashtag.rooms.map((r) => r.room.name))].join(" / ");
+    const plans = [...new Set(hashtag.rooms.map((r) => r.plan.name))].join(", ");
+    return `Room ${names} on ${plans}`;
+};
+
 const signedArea = (points: RoomPoint[]): number => {
     let area = 0;
     for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
