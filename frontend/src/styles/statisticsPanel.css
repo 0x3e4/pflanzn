@@ -1,9 +1,9 @@
 /* Statistics: figures, then cards. Charts are plain HTML in the dataviz specs:
    thin marks, 2px surface gaps, 4px rounded data ends, hairline grids, text in
    text tokens, colours from the validated --chart-* and --heat-* tokens. */
+/* No background of its own: Manage's content area has the colour and the leaf texture. */
 .statistics-panel {
     padding: 2rem;
-    background-color: var(--secondary-background-color);
     color: var(--text-color);
 }
 
