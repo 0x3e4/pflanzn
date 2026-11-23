@@ -19,9 +19,12 @@ import {
     AutoWatering,
 } from "../services/WeatherService";
 import "../styles/weatherPanel.css";
+import { useTemperatureUnit } from "../hooks/useUiPreferences";
+import { formatTemperature } from "../services/temperature";
 
 export default function WeatherPanel() {
     const { locale, tz: timezone } = useConfig();
+    const temperatureUnit = useTemperatureUnit();
     const [configs, setConfigs] = useState<WeatherConfig[]>([]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -289,7 +292,7 @@ export default function WeatherPanel() {
                                 <div className="weather-location-preview">
                                     {weatherPreviews[config.id].description} &middot;{" "}
                                     {weatherPreviews[config.id].temperature !== null
-                                        ? `${weatherPreviews[config.id].temperature!.toFixed(1)}°C`
+                                        ? formatTemperature(weatherPreviews[config.id].temperature!, temperatureUnit)
                                         : ""}{" "}
                                     &middot; {weatherPreviews[config.id].rainfall_mm.toFixed(1)} mm rain
                                 </div>
@@ -406,7 +409,7 @@ export default function WeatherPanel() {
                                                 <td>{log.rainfall_mm.toFixed(1)} mm</td>
                                                 <td>
                                                     {log.temperature !== null
-                                                        ? `${log.temperature.toFixed(1)}°C`
+                                                        ? formatTemperature(log.temperature, temperatureUnit)
                                                         : "-"}
                                                 </td>
                                                 <td>

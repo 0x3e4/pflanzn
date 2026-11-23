@@ -6,6 +6,7 @@ import { faDrawPolygon, faDroplet, faPen, faTrash, faXmark } from "@fortawesome/
 import { FloorPlanRoom, FloorPlanRoomInput, RoomPoint } from "../types/FloorPlan";
 import { Plant } from "../types/Plant";
 import { useModalA11y } from "../hooks/useModalA11y";
+import { useTemperatureUnit } from "../hooks/useUiPreferences";
 import { createRoom, deleteRoom, updateRoom } from "../services/FloorPlanService";
 import { extractErrorMessage } from "../services/apiClient";
 import {
@@ -16,12 +17,13 @@ import {
     LIGHT_LABELS,
     ROOM_PALETTE,
     roomColor,
-    TEMPERATURE_HINTS,
     TEMPERATURE_LABELS,
+    temperatureHints,
     temperatureLevel,
     VENTILATION_LABELS,
 } from "../services/floorPlanRooms";
 import { getWateringStatus } from "../services/wateringSchedule";
+import { formatTemperature, temperatureInputValue, toCelsius, unitSymbol } from "../services/temperature";
 
 const PALETTE_NAMES = ["Blue", "Violet", "Pink", "Gold", "Teal", "Indigo", "Brown", "Slate"];
 
@@ -46,7 +48,12 @@ function ChoiceGroup<T extends string>({ legend, value, labels, hints, onChange 
                         <input type="radio" name={name} checked={value === option} onChange={() => onChange(option)} />
                         <span>
                             {option ? labels[option] : "Not set"}
-                            {option && hints && <small>{hints[option]}</small>}
+                            {option && hints && (
+                                <>
+                                    {" "}
+                                    <small>{hints[option]}</small>
+                                </>
+                            )}
                         </span>
                     </label>
                 ))}
@@ -86,11 +93,13 @@ export function RoomFormSheet({
 }: RoomFormSheetProps) {
     const { modalRef } = useModalA11y({ isOpen: true, onClose });
     const ids = useId();
+    // Typed and shown in the person's unit, stored in °C.
+    const unit = useTemperatureUnit();
     const [name, setName] = useState(room?.name ?? "");
     const [color, setColor] = useState<string | null>(room?.color ?? null);
     const [light, setLight] = useState(room?.light ?? null);
     const [temperature, setTemperature] = useState(room?.temperature ?? null);
-    const [temperatureC, setTemperatureC] = useState(room?.temperature_c != null ? String(room.temperature_c) : "");
+    const [temperatureC, setTemperatureC] = useState(temperatureInputValue(room?.temperature_c, unit));
     const [humidity, setHumidity] = useState(room?.humidity ?? null);
     const [humidityPct, setHumidityPct] = useState(room?.humidity_pct != null ? String(room.humidity_pct) : "");
     const [ventilation, setVentilation] = useState(room?.ventilation ?? null);
@@ -100,16 +109,18 @@ export function RoomFormSheet({
 
     // A measured value decides the category (the server does the same), so the radios follow it.
     const tempValue = parseMeasurement(temperatureC);
+    const tempCelsius = typeof tempValue === "number" ? toCelsius(tempValue, unit) : null;
     const humidityValue = parseMeasurement(humidityPct);
-    const shownTemperature = typeof tempValue === "number" ? temperatureLevel(tempValue) : temperature;
+    const shownTemperature = tempCelsius !== null ? temperatureLevel(tempCelsius) : temperature;
     const shownHumidity = typeof humidityValue === "number" ? humidityLevel(humidityValue) : humidity;
     const autoColor = room ? roomColor({ id: room.id, color: null }) : draftColor;
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         const nextErrors: typeof errors = {};
-        if (tempValue === "invalid" || (typeof tempValue === "number" && (tempValue < -20 || tempValue > 50))) {
-            nextErrors.temperature = "Enter a temperature between −20 and 50 °C, or leave it empty.";
+        if (tempValue === "invalid" || (tempCelsius !== null && (tempCelsius < -20 || tempCelsius > 50))) {
+            const [low, high] = [formatTemperature(-20, unit, 0), formatTemperature(50, unit, 0)];
+            nextErrors.temperature = `Enter a temperature between ${low.split(" ")[0]} and ${high}, or leave it empty.`;
         }
         if (
             humidityValue === "invalid" ||
@@ -127,7 +138,7 @@ export function RoomFormSheet({
             color,
             light,
             temperature: shownTemperature,
-            temperature_c: typeof tempValue === "number" ? tempValue : null,
+            temperature_c: tempCelsius,
             humidity: shownHumidity,
             humidity_pct: typeof humidityValue === "number" ? humidityValue : null,
             ventilation,
@@ -218,14 +229,14 @@ export function RoomFormSheet({
                         legend="Temperature"
                         value={shownTemperature}
                         labels={TEMPERATURE_LABELS}
-                        hints={TEMPERATURE_HINTS}
+                        hints={temperatureHints(unit)}
                         onChange={(value) => {
                             setTemperature(value);
                             setTemperatureC("");
                         }}
                     />
                     <div className="room-field room-field--inline">
-                        <label htmlFor={`${ids}-temp`}>Measured (°C, optional)</label>
+                        <label htmlFor={`${ids}-temp`}>Measured ({unitSymbol(unit)}, optional)</label>
                         <input
                             id={`${ids}-temp`}
                             type="text"
@@ -343,8 +354,9 @@ export function RoomInfoSheet({
 }: RoomInfoSheetProps) {
     const { modalRef } = useModalA11y({ isOpen: true, onClose });
     const titleId = useId();
+    const unit = useTemperatureUnit();
     const due = plants.filter((p) => getWateringStatus(p, timezone)?.needsWater);
-    const conditions = describeRoom(room);
+    const conditions = describeRoom(room, unit);
 
     return (
         <div className="plan-sheet-overlay" onClick={onClose}>

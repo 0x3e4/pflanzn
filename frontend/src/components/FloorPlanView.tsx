@@ -21,6 +21,7 @@ import { useModalA11y } from "../hooks/useModalA11y";
 import { placePlant, unplacePlant, updateRoom } from "../services/FloorPlanService";
 import { describeRoom, nextRoomColor, roomAt, roomColor, roomLabelPoint, svgPoints } from "../services/floorPlanRooms";
 import { RoomFormSheet, RoomInfoSheet } from "./FloorPlanRoomSheet";
+import { useTemperatureUnit } from "../hooks/useUiPreferences";
 import { extractErrorMessage } from "../services/apiClient";
 import { clusterPoints } from "../services/floorPlanClusters";
 import {
@@ -85,6 +86,7 @@ export default function FloorPlanView({
         MAX_SCALE,
     );
     const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
+    const temperatureUnit = useTemperatureUnit();
 
     const [editMode, setEditMode] = useState(Boolean(placePlantId) && canEdit);
     const [placingPlantId, setPlacingPlantId] = useState<number | null>(canEdit ? placePlantId : null);
@@ -787,7 +789,7 @@ export default function FloorPlanView({
                                 />
                                 <span>
                                     <strong>{sheetRoom.name}</strong>
-                                    {describeRoom(sheetRoom) && ` · ${describeRoom(sheetRoom)}`}
+                                    {describeRoom(sheetRoom, temperatureUnit) && ` · ${describeRoom(sheetRoom, temperatureUnit)}`}
                                 </span>
                             </p>
                         )}

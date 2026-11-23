@@ -87,6 +87,7 @@ src/
 │   ├── busyOverlay.ts        # withBusy(): global loading overlay for uploads and identification
 │   ├── floorPlanClusters.ts  # Groups floor-plan markers that would overlap
 │   ├── floorPlanRooms.ts     # Room geometry (which room a plant is in), colours and labels
+│   ├── temperature.ts        # °C/°F: unit by time zone or Customize setting, conversion, formatting
 │   ├── locationLocalImport.ts # One-time move of pre-2.0 location tags/notes/harvest times from localStorage to the API
 │   └── wateringSchedule.ts   # Due/overdue calculation for the per-plant watering interval
 ├── hooks/              # Custom React hooks

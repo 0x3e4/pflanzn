@@ -7,6 +7,7 @@ import {
     RoomTemperature,
     RoomVentilation,
 } from "../types/FloorPlan";
+import { formatTemperature, TemperatureUnit } from "./temperature";
 
 /**
  * Soft room colours. Blues, violets and warm neutrals: none sits near the red / amber / green
@@ -92,10 +93,10 @@ export const roomLabelPoint = (points: RoomPoint[]): RoomPoint => {
 
 export const svgPoints = (points: RoomPoint[]): string => points.map(([x, y]) => `${x},${y}`).join(" ");
 
-// Same thresholds as the server (backend/app/api/routes/floor_plans.py).
+// Same thresholds as the server (backend/app/services/floor_plan_rooms.py).
 export const humidityLevel = (pct: number): RoomHumidity => (pct < 40 ? "dry" : pct <= 60 ? "normal" : "humid");
 export const temperatureLevel = (celsius: number): RoomTemperature =>
-    celsius < 16 ? "cool" : celsius <= 23 ? "normal" : "warm";
+    celsius < COOL_BELOW_C ? "cool" : celsius <= WARM_ABOVE_C ? "normal" : "warm";
 
 export const LIGHT_LABELS: Record<RoomLight, string> = {
     sunny: "Direct sun",
@@ -108,10 +109,18 @@ export const TEMPERATURE_LABELS: Record<RoomTemperature, string> = {
     normal: "Normal",
     warm: "Warm",
 };
-export const TEMPERATURE_HINTS: Record<RoomTemperature, string> = {
-    cool: "under 16 °C",
-    normal: "16–23 °C",
-    warm: "over 23 °C",
+const COOL_BELOW_C = 16;
+const WARM_ABOVE_C = 23;
+
+/** The category bounds in the shown unit, rounded to whole degrees (16 °C ≈ 61 °F). */
+export const temperatureHints = (unit: TemperatureUnit): Record<RoomTemperature, string> => {
+    const cool = formatTemperature(COOL_BELOW_C, unit, 0);
+    const warm = formatTemperature(WARM_ABOVE_C, unit, 0);
+    return {
+        cool: `under ${cool}`,
+        normal: `${cool.split(" ")[0]}–${warm}`,
+        warm: `over ${warm}`,
+    };
 };
 export const HUMIDITY_LABELS: Record<RoomHumidity, string> = {
     dry: "Dry",
@@ -132,11 +141,11 @@ export const VENTILATION_LABELS: Record<RoomVentilation, string> = {
 const formatNumber = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
 
 /** One line of what's known about a room, e.g. "Bright, indirect · Dry air (37 %) · Aired often". */
-export const describeRoom = (room: FloorPlanRoom): string => {
+export const describeRoom = (room: FloorPlanRoom, unit: TemperatureUnit = "celsius"): string => {
     const parts: string[] = [];
     if (room.light) parts.push(LIGHT_LABELS[room.light]);
     if (room.temperature) {
-        const value = room.temperature_c !== null ? ` (${formatNumber(room.temperature_c)} °C)` : "";
+        const value = room.temperature_c !== null ? ` (${formatTemperature(room.temperature_c, unit)})` : "";
         parts.push(`${TEMPERATURE_LABELS[room.temperature]} temperature${value}`);
     }
     if (room.humidity) {

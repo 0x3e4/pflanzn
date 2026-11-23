@@ -21,6 +21,7 @@ import {
 } from "../config/viewPreferences";
 import { ACTIVITY_FILTERS, storeFeedTypes } from "../services/activityFilter";
 import { ActivityFilter } from "../services/PlantService";
+import { resolveTemperatureUnit, TemperatureUnitPreference, unitSymbol } from "../services/temperature";
 
 const PLANT_SORTS: { value: PlantsSortOption; label: string }[] = [
     { value: "idDesc", label: "Newest first" },
@@ -351,6 +352,29 @@ export default function CustomizePanel() {
                     ]}
                 />
                 <small className="manage-setting-hint">Example: {dateExample}</small>
+            </section>
+
+            <section className="customize-group" aria-labelledby="customize-units">
+                <h3 id="customize-units">Units</h3>
+                <Choices<TemperatureUnitPreference>
+                    legend="Temperature"
+                    name="temperatureUnit"
+                    value={preferences.temperatureUnit}
+                    onChange={(value) => set("temperatureUnit", value)}
+                    options={[
+                        {
+                            value: "auto",
+                            label: `Automatic (${unitSymbol(resolveTemperatureUnit("auto", tz))})`,
+                            hint: `From the server's time zone${tz ? `, ${tz}` : ""}: °F in the US, °C elsewhere`,
+                        },
+                        { value: "celsius", label: "Celsius (°C)" },
+                        { value: "fahrenheit", label: "Fahrenheit (°F)" },
+                    ]}
+                />
+                <small className="manage-setting-hint">
+                    For room temperatures on floor plans and the weather check. Pflanzn keeps them in °C, so
+                    switching changes only what you see and type.
+                </small>
             </section>
 
             <section className="customize-group" aria-labelledby="customize-photos">

@@ -46,17 +46,6 @@ type ManageSection =
     | "floorplans"
     | "support";
 
-// Forms and prose keep a reading width; tables, map, statistics and floor plans use
-// the whole (wide) Manage container.
-const NARROW_SECTIONS: ReadonlySet<ManageSection> = new Set([
-    "profile",
-    "customize",
-    "weather",
-    "integrations",
-    "mcp",
-    "support",
-]);
-
 // Sections that may be opened directly via /manage?section=…
 const LINKABLE_SECTIONS: ManageSection[] = [
     "statistics",
@@ -352,9 +341,7 @@ const Manage: React.FC = () => {
                 </ul>
             </aside>
 
-            <div
-                className={`profile-main-content${NARROW_SECTIONS.has(activeSection) ? " profile-main-content--narrow" : ""}`}
-            >
+            <div className="profile-main-content">
                 {activeSection === "profile" && authMode !== "no" && (
                     <div className="profile-info">
                         <h2>User Details</h2>

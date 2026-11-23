@@ -48,11 +48,12 @@ again). L-shaped rooms work too. Then give the room a name and what you know abo
 | Detail | Choices |
 | --- | --- |
 | Light | Direct sun, bright and indirect, partial shade, shade |
-| Temperature | Cool (under 16 °C), normal, warm (over 23 °C), or a measured value in °C |
+| Temperature | Cool (under 16 °C / 61 °F), normal, warm (over 23 °C / 73 °F), or a measured value |
 | Humidity | Dry (under 40 %), normal, humid (over 60 %), or a measured value in % |
 | Windows opened | Rarely, sometimes, often |
 
-Everything is optional. A measured value sets the category: a hygrometer showing 37 % makes the
+Everything is optional. Temperatures are typed and shown in °C or °F as set under
+Manage → Customize → *Units*. A measured value sets the category: a hygrometer showing 37 % makes the
 room *dry*, which suits cacti and succulents but gives ferns or Calatheas brown leaf tips.
 
 Each room is shaded in a light colour of its own (pick another one in the room's form if you

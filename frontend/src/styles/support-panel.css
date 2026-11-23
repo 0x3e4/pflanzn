@@ -1,5 +1,6 @@
 .support-panel {
-    max-width: 960px;
+    width: 100%;
+    box-sizing: border-box;
 }
 
 .support-header h2 {

@@ -10,10 +10,18 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { useConfig } from "../context/ConfigContext";
 import { useShare } from "../context/ShareContext";
+import { resolveTemperatureUnit, TemperatureUnit } from "../services/temperature";
 
 /** The current UI preferences; re-renders when any of them changes. */
 export function useUiPreferences(): UiPreferences {
     return useSyncExternalStore(subscribeUiPreferences, getUiPreferences, getUiPreferences);
+}
+
+/** °C or °F: the chosen unit, or by the server's time zone. */
+export function useTemperatureUnit(): TemperatureUnit {
+    const { temperatureUnit } = useUiPreferences();
+    const { tz } = useConfig();
+    return resolveTemperatureUnit(temperatureUnit, tz);
 }
 
 /**

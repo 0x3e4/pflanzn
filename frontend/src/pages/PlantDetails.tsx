@@ -33,6 +33,7 @@ import { fetchWeatherConfigs, WeatherConfig } from "../services/WeatherService";
 import { fetchFloorPlans } from "../services/FloorPlanService";
 import { FloorPlan } from "../types/FloorPlan";
 import { describeRoom, roomColor, roomOfPlant } from "../services/floorPlanRooms";
+import { useTemperatureUnit } from "../hooks/useUiPreferences";
 import { useShare } from "../context/ShareContext";
 import { Plant } from "../types/Plant";
 import { Tag } from "../types/Tag";
@@ -100,6 +101,7 @@ export default function PlantDetails() {
     const [careAdviceProvider, setCareAdviceProvider] = useState("");
     const { isShareAccess } = useShare();
     const canSeePlans = floorPlansEnabled && !isShareAccess && (authMode === "no" || isLoggedIn);
+    const temperatureUnit = useTemperatureUnit();
     const [floorPlans, setFloorPlans] = useState<FloorPlan[]>([]);
 
     useEffect(() => {
@@ -1419,7 +1421,7 @@ export default function PlantDetails() {
                                 const spot = roomOfPlant(floorPlans, plant.id);
                                 const plan = spot?.plan;
                                 const room = spot?.room ?? null;
-                                const conditions = room ? describeRoom(room) : "";
+                                const conditions = room ? describeRoom(room, temperatureUnit) : "";
                                 const openPlan = (place: boolean) =>
                                     navigate("/plants", {
                                         state: { floorPlan: { plantId: plant.id, planId: plan?.id, place } },

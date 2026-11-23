@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { DateTime } from "luxon";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import FloorPlanView from "../components/FloorPlanView";
+import { updateUiPreferences } from "../config/uiPreferences";
 import { FloorPlan, FloorPlanRoom } from "../types/FloorPlan";
 import { Plant } from "../types/Plant";
 
@@ -276,6 +277,28 @@ describe("FloorPlanView", () => {
             fireEvent.click(within(form).getByRole("button", { name: "Save room" }));
             expect(humidity).toHaveAttribute("aria-invalid", "true");
             expect(mockUpdateRoom).not.toHaveBeenCalled();
+        });
+
+        it("takes and shows room temperatures in °F when chosen", async () => {
+            updateUiPreferences({ temperatureUnit: "fahrenheit" });
+            try {
+                mockUpdateRoom.mockResolvedValue({ ...bathroom, temperature: "warm", temperature_c: 25 });
+                renderView({ plans: [{ ...plan, rooms: [{ ...bathroom, temperature: "normal", temperature_c: 21.5 }] }] });
+                fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+                fireEvent.click(screen.getByRole("button", { name: "Rooms" }));
+                fireEvent.click(screen.getByRole("button", { name: "Edit room Bathroom" }));
+                const form = screen.getByRole("dialog", { name: "Edit room" });
+                const measured = within(form).getByLabelText("Measured (°F, optional)");
+                expect(measured).toHaveValue("70.7");
+                expect(within(form).getByRole("radio", { name: /^Warm/ })).toHaveAccessibleName("Warm over 73 °F");
+                fireEvent.change(measured, { target: { value: "77" } });
+                expect(within(form).getByRole("radio", { name: /^Warm/ })).toBeChecked();
+                fireEvent.click(within(form).getByRole("button", { name: "Save room" }));
+                await waitFor(() => expect(mockUpdateRoom).toHaveBeenCalled());
+                expect(mockUpdateRoom.mock.calls[0][2]).toMatchObject({ temperature: "warm", temperature_c: 25 });
+            } finally {
+                updateUiPreferences({ temperatureUnit: "auto" });
+            }
         });
 
         it("room labels don't catch taps while plants are being placed", () => {

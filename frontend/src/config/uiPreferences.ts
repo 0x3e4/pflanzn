@@ -1,5 +1,6 @@
 import apiClient from "../services/apiClient";
 import type { ActivityFilter } from "../services/PlantService";
+import type { TemperatureUnitPreference } from "../services/temperature";
 import type { ListViewMode, LocationSortOption, PlantsSortOption } from "./viewPreferences";
 
 // Account-wide UI settings (Manage → Customize). When signed in, the server is the
@@ -33,6 +34,8 @@ export interface UiPreferences {
     hourCycle: HourCycle;
     weekStart: WeekStart;
     imageQuality: ImageQuality;
+    // "auto" = by the server's time zone (°F in the US and a few other places).
+    temperatureUnit: TemperatureUnitPreference;
     // "" = ask each time (only matters with more than one provider).
     llmProvider: string;
 }
@@ -88,6 +91,7 @@ const DEFAULT_UI_PREFERENCES: UiPreferences = {
     hourCycle: "auto",
     weekStart: "auto",
     imageQuality: "auto",
+    temperatureUnit: "auto",
     llmProvider: "",
 };
 
@@ -128,6 +132,7 @@ const normalize = (raw: Partial<UiPreferences> | null | undefined): UiPreference
         hourCycle: oneOf(raw?.hourCycle, ["auto", "h23", "h12"], d.hourCycle),
         weekStart: oneOf(raw?.weekStart, ["auto", "monday", "sunday"], d.weekStart),
         imageQuality: oneOf(raw?.imageQuality, ["auto", "saver", "high"], d.imageQuality),
+        temperatureUnit: oneOf(raw?.temperatureUnit, ["auto", "celsius", "fahrenheit"], d.temperatureUnit),
         llmProvider: typeof raw?.llmProvider === "string" ? raw.llmProvider : "",
     };
 };

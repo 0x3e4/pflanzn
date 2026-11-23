@@ -10,8 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Rooms on floor plans: draw each room as a shape on the plan (tap its corners) and note its light, temperature, humidity and how often the windows are opened. Temperature and humidity can be a category or a measured value (°C / %), and a measured value sets the category (humidity under 40 % is dry, over 60 % humid; under 16 °C is cool, over 23 °C warm). Every room gets a light colour of its own, and its label opens the room: what it's like, which plants are in it and a button to water the thirsty ones. A plant is in the room its spot on the plan lies in, so moving it moves it to another room; its page and its sheet on the plan name the room. Rooms belong to the floor plan and are members only like it.
 - Rooms in the MCP tools: `get_plant` includes the plant's room with its light, temperature, humidity and airing, so your assistant can take them into account for care advice; `list_plants` and `get_watering_plan` name the room and `list_plants` filters by it; the new `list_rooms` lists every room with its plants, and `update_room` changes a room's details (*"the bathroom hygrometer says 37 %"*). Room details only appear while floor plans are switched on.
+- Temperatures in °F: Manage → Customize → *Units* picks °C or °F for room temperatures and the weather check. *Automatic* goes by the server's time zone, so US time zones get °F. Pflanzn still stores °C; the MCP tools keep reporting °C.
 
 ### Changed
+- Manage uses the full width on a desktop in every section: Customize, Profile, Weather, Integrations, MCP and Support no longer stop at a narrow column.
 
 ### Fixed
 

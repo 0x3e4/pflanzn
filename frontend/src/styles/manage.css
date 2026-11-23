@@ -136,13 +136,10 @@
     font-size: 1.5rem;
 }
 
-/* Forms and prose (see NARROW_SECTIONS in Manage.tsx) keep a reading width. */
-.profile-main-content--narrow > * {
-    max-width: 960px;
-}
-
+/* Customize uses the full width; its checkbox grids add columns as there is room. */
 .manage-customize-panel {
-    max-width: 760px;
+    width: 100%;
+    box-sizing: border-box;
 }
 
 /* Customize: one group per topic, separated by a hairline. */

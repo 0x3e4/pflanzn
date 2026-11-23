@@ -42,7 +42,7 @@ and `support`.
 | **Support** | everyone | Version, links to the docs, what's new and the source, and ways to support the project. |
 
 On a desktop Manage is wider than the other pages (up to 1760px), so the tables have room on
-large, 2K and 4K screens; the settings forms keep a reading width.
+large, 2K and 4K screens. Every section uses that full width, the settings pages too.
 
 ## Customize
 
@@ -57,6 +57,7 @@ at once.
 | **Home** | Which Home sections are shown: Coming up, Reminders, the figures, Recently photographed, Lately, Care rhythm and Areas. |
 | **Activity feed** | Which types a plant's activity feed shows at first (at least one). The chips above the feed still change it, remembered per browser. |
 | **Date and time** | Date format (the server's `LOCALE` or English, German, French, Italian, Spanish or Dutch variants), a 24- or 12-hour clock, and the first day of the week in the calendars. Times stay in the server's `TZ`. |
+| **Units** | Temperature in °C or °F. *Automatic* goes by the server's `TZ`: °F for US time zones (and the Bahamas, Belize, the Cayman Islands, Liberia, Palau, the Marshall Islands and Micronesia), °C everywhere else. Used for room temperatures on floor plans and the weather check; Pflanzn stores °C, so switching only changes what you see and type. |
 | **Photos** | Image quality. *Automatic* lets the browser pick the size by screen: the 300px preview on ordinary screens, the 800px one on HiDPI, 2K and 4K screens, and the full size for the main photo when that is sharper. *Data saver* always loads the smallest; *High* loads larger previews and the full-size main photo. Uploads are stored the same way regardless (WebP, at most 2000px wide); full-screen always shows that size. |
 | **AI** | The AI provider the AI buttons use without asking. Shown only with more than one provider configured. |
 
