@@ -149,15 +149,16 @@ The assistant picks the tools on its own from your question. You never name one 
 
 | Tool | Access | What it does |
 | --- | --- | --- |
-| `list_plants` | read | Plants with tags, outdoor flags, watering schedule and last watering and fertilizing. Filters by name, tag, indoor/outdoor and "needs water". |
-| `get_plant` | read | One plant in full: description, tags, recent waterings, fertilizing, notes, upcoming reminders, latest care advice, photo ids. |
+| `list_plants` | read | Plants with tags, outdoor flags, watering schedule, last watering and fertilizing, and the room each stands in. Filters by name, tag, indoor/outdoor, room and "needs water". |
+| `get_plant` | read | One plant in full: description, tags, recent waterings, fertilizing, notes, upcoming reminders, latest care advice, photo ids, and its room with light, temperature, humidity and airing. |
 | `get_plant_photo` | read | A photo of a plant, so the assistant can look at it. |
 | `list_tags` | read | All tags with the number of plants using each. |
 | `get_overview` | read | Collection figures, the plants that need water now, reminders of the next 7 days, the plants longest without water, and the latest rain check. |
-| `get_watering_plan` | read | When each plant with a watering schedule is due in the next N days (default 7), overdue ones first. |
+| `get_watering_plan` | read | When each plant with a watering schedule is due in the next N days (default 7), overdue ones first, with its room. |
 | `list_reminders` | read | Reminders from today until N days ahead (default 14), for all plants or one, and whether each was sent. |
 | `get_species_info` | read | What Pl@ntNet and GBIF know about a plant's species: family, genus, common names, traits and pests, links. |
 | `get_recent_activity` | read | The care log of the last N days, for all plants or one. |
+| `list_rooms` | read | The [rooms](guide/locations.md#rooms) on your floor plans with light, temperature, humidity, how often windows are opened, and the plants in each. |
 | `list_locations` | read | Garden locations with coordinates and descriptions (when locations are enabled). |
 | `water_plants` | **write** | Log a watering for one or more plants, now or at a given time. |
 | `fertilize_plants` | **write** | Log fertilizing for one or more plants. |
@@ -166,10 +167,14 @@ The assistant picks the tools on its own from your question. You never name one 
 | `add_care_advice` | **write** | Save care advice the assistant wrote, into the plant's care advice history. |
 | `create_plant` | **write** | Add a plant with species, description, tags and watering interval. Photos are added in the app. |
 | `update_plant` | **write** | Change name, species, description, outdoor/rain flags or watering interval. |
+| `update_room` | **write** | Change a room's name, light, temperature, humidity or airing, e.g. a hygrometer reading. A measured value sets the category. Rooms are drawn in the app. |
 | `set_plant_tags` | **write** | Replace a plant's tags. Missing tags are created. |
 | `set_plant_archived` | **write** | Archive a plant with a reason, or restore it. Its history stays. |
 
-Every write is recorded in the audit log with the account, the tool and the plants it touched.
+Every write is recorded in the audit log with the account, the tool and the plants or room it touched.
+
+Room details only show up while floor plans are switched on, because they describe the inside of
+your home just like the plans do.
 
 ## Care advice from your assistant
 
@@ -177,6 +182,8 @@ The MCP tools never call Pflanzn's own AI provider. Your assistant reads what it
 `get_plant_photo`, `get_recent_activity`), writes the advice with its own reasoning, and saves it
 with `add_care_advice`. It then shows up on the plant page under *Care advice*, next to the
 advice Pflanzn generated itself. This works without `LLM_PROVIDER` or any API key on the server.
+`get_plant` includes the room the plant stands in, so dry air or a draughty, often aired room can
+go into the advice.
 
 ## Example prompts
 
@@ -187,6 +194,9 @@ advice Pflanzn generated itself. This works without `LLM_PROVIDER` or any API ke
 - *Add a new plant: Calathea orbifolia, tag it living room, water every 5 days.*
 - *Look at the rubber plant's history and photo, write care advice and save it.*
 - *Archive the basil, it didn't survive the winter.*
+- *The hygrometer in the bathroom says 37 %, note that.*
+- *Which plants in the living room need water?*
+- *Is the bedroom too dark for any of the plants in it?*
 - *What do I have to water this week?*
 - *Remind me on Saturday to repot the fern.*
 - *Which reminders are coming up? Move the fertilizer one to next Monday.*

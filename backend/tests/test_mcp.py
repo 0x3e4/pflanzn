@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from app.core.config import settings
-from app.models import OAuthClient, OAuthGrant, Plant, Tag, User
+from app.models import FloorPlanRoom, OAuthClient, OAuthGrant, Plant, Tag, User
 
 BASE = "https://plants.example"
 REDIRECT = "https://claude.ai/api/mcp/auth_callback"
@@ -248,6 +248,18 @@ class TestMcpProtocol:
             "name": "water_plants", "arguments": {"plant_ids": [1], "watered_at": future},
         })).json()
         assert body["result"]["isError"] is True
+
+    def test_room_update_is_audited_as_a_room(self, client, mock_db):
+        room = FloorPlanRoom(id=7, floor_plan_id=1, name="Bathroom", points="[[0,0],[1,0],[1,1]]")
+        _route_queries(mock_db, {FloorPlanRoom: room})
+        with patch("app.services.app_settings.floor_plans_enabled", return_value=True),              patch("app.api.routes.mcp.record_audit") as audit:
+            body = client.post("/api/mcp", json=_rpc("tools/call", {
+                "name": "update_room", "arguments": {"room_id": 7, "humidity_pct": 37},
+            })).json()
+        assert json.loads(body["result"]["content"][0]["text"])["humidity"] == "dry"
+        kwargs = audit.call_args.kwargs
+        assert (kwargs["entity_type"], kwargs["entity_id"]) == ("floor_plan_room", 7)
+        assert kwargs["details"] == {"room_id": 7, "fields": ["humidity_pct"]}
 
     def test_list_locations_hidden_when_feature_off(self, client):
         with patch.object(settings, "ENABLE_LOCATIONS", False):

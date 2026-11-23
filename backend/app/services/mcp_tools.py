@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import settings
 from app.models import (
+    FloorPlanRoom,
     Location,
     Plant,
     PlantCareAdvice,
@@ -28,6 +29,7 @@ from app.models import (
     WeatherLog,
     plant_tag_association,
 )
+from app.services import floor_plan_rooms as rooms_service
 from app.services import notifications as notification_service
 from app.services import reminders as reminder_service
 from app.services.mcp_oauth import SCOPE_READ, SCOPE_WRITE
@@ -59,6 +61,8 @@ class Tool:
     write: bool = False
     idempotent: bool = False
     available: Callable[[], bool] = lambda: True
+    # What a write tool changes, for the audit log: plants (plant_id / plant_ids) or a room (room_id).
+    audit_entity: str = "plant"
 
     @property
     def scope(self) -> str:
@@ -264,18 +268,28 @@ def _last_dates(db: Session, column, plant_column) -> dict[int, datetime]:
     return dict(db.query(plant_column, func.max(column)).group_by(plant_column).all())
 
 
-def _floor_plan_names(db: Session) -> dict[int, str]:
-    """Plan names for `floor_plan` fields; empty while the feature is switched off."""
-    from app.models import FloorPlan
+def _floor_plans_on(db: Session) -> bool:
     from app.services import app_settings
 
-    if not app_settings.floor_plans_enabled(db):
-        return {}
-    return dict(db.query(FloorPlan.id, FloorPlan.name).all())
+    return app_settings.floor_plans_enabled(db)
+
+
+def _plan_index(db: Session) -> Optional[rooms_service.PlanIndex]:
+    """Floor plans and their rooms for `floor_plan` / `room` fields; None while the feature is off."""
+    return rooms_service.load_index(db) if _floor_plans_on(db) else None
+
+
+def _require_floor_plans(db: Session) -> None:
+    if not _floor_plans_on(db):
+        raise ToolError("Floor plans are switched off in Pflanzn (an admin turns them on under Manage → Floor plans).")
+
+
+def _room_detail(room: Optional[FloorPlanRoom]) -> Optional[dict]:
+    return {"id": room.id, "name": room.name, **rooms_service.room_conditions(room)} if room else None
 
 
 def _plant_summary(plant: Plant, last_watered: dict, last_fertilized: dict,
-                   plan_names: Optional[dict] = None) -> dict:
+                   plans: Optional[rooms_service.PlanIndex] = None) -> dict:
     watered = last_watered.get(plant.id)
     days_until_due, needs_water = _watering_due(plant.watering_interval_days, watered)
     return {
@@ -292,8 +306,13 @@ def _plant_summary(plant: Plant, last_watered: dict, last_fertilized: dict,
         "days_until_watering_due": days_until_due,
         "needs_water": needs_water,
         "last_fertilized": _iso(last_fertilized.get(plant.id)),
-        **({"floor_plan": plan_names.get(plant.floor_plan_id)} if plan_names else {}),
+        **(_plan_fields(plant, plans) if plans else {}),
     }
+
+
+def _plan_fields(plant: Plant, plans: rooms_service.PlanIndex) -> dict:
+    room = plans.room_of(plant)
+    return {"floor_plan": plans.names.get(plant.floor_plan_id), "room": room.name if room else None}
 
 
 # ==============================================================================
@@ -306,6 +325,10 @@ def list_plants(ctx: ToolContext, args: dict) -> dict:
     include_archived = _arg_bool(args, "include_archived", False)
     outdoor = _arg_bool(args, "outdoor")
     needs_water = _arg_bool(args, "needs_water")
+    room = _arg_str(args, "room", max_length=60)
+    plans = _plan_index(ctx.db)
+    if room and plans is None:
+        _require_floor_plans(ctx.db)
 
     q = ctx.db.query(Plant).options(selectinload(Plant.tags))
     if not include_archived:
@@ -321,10 +344,11 @@ def list_plants(ctx: ToolContext, args: dict) -> dict:
     plants = q.order_by(Plant.name).all()
     last_watered = _last_dates(ctx.db, PlantWatering.watered_at, PlantWatering.plant_id)
     last_fertilized = _last_dates(ctx.db, PlantFertilizing.fertilized_at, PlantFertilizing.plant_id)
-    plan_names = _floor_plan_names(ctx.db)
-    summaries = [_plant_summary(p, last_watered, last_fertilized, plan_names) for p in plants]
+    summaries = [_plant_summary(p, last_watered, last_fertilized, plans) for p in plants]
     if needs_water is not None:
         summaries = [p for p in summaries if p["needs_water"] == needs_water]
+    if room:
+        summaries = [p for p in summaries if (p.get("room") or "").casefold() == room.casefold()]
     return {
         "count": len(summaries),
         "timezone": settings.TZ,
@@ -358,7 +382,7 @@ def get_plant(ctx: ToolContext, args: dict) -> dict:
         "archive_reason": plant.archive_reason,
         "outdoor": bool(plant.is_outdoor),
         "reaches_rain": bool(plant.reaches_rain),
-        "floor_plan": _floor_plan_names(db).get(plant.floor_plan_id),
+        **_plant_spot(plant, _plan_index(db)),
         "watering_interval_days": plant.watering_interval_days,
         "weather_zone": plant.weather_config.city_name if plant.weather_config else None,
         "url": _plant_url(plant.id),
@@ -381,6 +405,13 @@ def get_plant(ctx: ToolContext, args: dict) -> dict:
         "image_count": len(images),
         "recent_images": [{"image_id": i.id, "uploaded_at": _iso(i.uploaded_at)} for i in images[:10]],
     }
+
+
+def _plant_spot(plant: Plant, plans: Optional[rooms_service.PlanIndex]) -> dict:
+    """Where an indoor plant stands: its plan and the room with what it's like there."""
+    if plans is None:
+        return {"floor_plan": None, "room": None}
+    return {"floor_plan": plans.names.get(plant.floor_plan_id), "room": _room_detail(plans.room_of(plant))}
 
 
 def _image_file(image_path: str, size: str) -> Optional[tuple[str, str]]:
@@ -534,6 +565,95 @@ def list_locations(ctx: ToolContext, args: dict) -> dict:
     }
 
 
+def list_rooms(ctx: ToolContext, args: dict) -> dict:
+    """Every room on every floor plan, what it's like there and which plants stand in it."""
+    _require_floor_plans(ctx.db)
+    plans = rooms_service.load_index(ctx.db)
+    placed = (ctx.db.query(Plant)
+              .filter(or_(Plant.is_archived == False, Plant.is_archived.is_(None)),  # noqa: E712
+                      Plant.floor_plan_id.isnot(None))
+              .order_by(Plant.name).all())
+    last_watered = _last_dates(ctx.db, PlantWatering.watered_at, PlantWatering.plant_id)
+
+    by_room: dict[int, list[dict]] = {}
+    outside: dict[int, list[dict]] = {}
+    for plant in placed:
+        _, needs_water = _watering_due(plant.watering_interval_days, last_watered.get(plant.id))
+        entry = {"id": plant.id, "name": plant.name, "species": plant.species, "needs_water": needs_water}
+        room = plans.room_of(plant)
+        if room:
+            by_room.setdefault(room.id, []).append(entry)
+        else:
+            outside.setdefault(plant.floor_plan_id, []).append(entry)
+
+    return {
+        "floor_plans": [
+            {
+                "id": plan_id,
+                "name": name,
+                "rooms": [
+                    {**_room_detail(room), "plants": by_room.get(room.id, [])}
+                    for room in plans.rooms.get(plan_id, [])
+                ],
+                "plants_outside_rooms": outside.get(plan_id, []),
+            }
+            for plan_id, name in plans.names.items()
+        ],
+        "thresholds": {
+            "humidity": "dry under 40 %, normal 40–60 %, humid over 60 %",
+            "temperature": "cool under 16 °C, normal 16–23 °C, warm over 23 °C",
+        },
+    }
+
+
+def _arg_choice(args: dict, name: str, choices: tuple[str, ...]) -> Optional[str]:
+    value = args.get(name)
+    if value is not None and value not in choices:
+        raise ToolError(f"'{name}' must be one of {', '.join(choices)} (or null)")
+    return value
+
+
+def _arg_measure(args: dict, name: str, bounds: tuple[float, float]) -> Optional[float]:
+    value = args.get(name)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not bounds[0] <= value <= bounds[1]:
+        raise ToolError(f"'{name}' must be a number from {bounds[0]:g} to {bounds[1]:g} (or null)")
+    return float(value)
+
+
+def update_room(ctx: ToolContext, args: dict) -> dict:
+    _require_floor_plans(ctx.db)
+    room_id = _arg_int(args, "room_id")
+    room = ctx.db.query(FloorPlanRoom).filter(FloorPlanRoom.id == room_id).first()
+    if not room:
+        raise ToolError(f"No room with id {room_id}. Use list_rooms to find it.")
+
+    changed = []
+    if "name" in args:
+        room.name = _arg_str(args, "name", required=True, max_length=60)
+        changed.append("name")
+    for key, column, choices in (("light", "light", rooms_service.LIGHT),
+                                 ("temperature", "temperature", rooms_service.TEMPERATURE),
+                                 ("humidity", "humidity", rooms_service.HUMIDITY),
+                                 ("windows_opened", "ventilation", rooms_service.VENTILATION)):
+        if key in args:
+            setattr(room, column, _arg_choice(args, key, choices))
+            changed.append(key)
+    for key, category, bounds in (("temperature_c", "temperature", rooms_service.TEMPERATURE_RANGE),
+                                  ("humidity_pct", "humidity", rooms_service.HUMIDITY_RANGE)):
+        if key in args:
+            setattr(room, key, _arg_measure(args, key, bounds))
+            changed.append(key)
+        elif category in args:
+            setattr(room, key, None)  # a category given on its own replaces the old measurement
+    if not changed:
+        raise ToolError("Pass at least one field to change.")
+    rooms_service.derive_levels(room)
+    ctx.db.commit()
+    return {**_room_detail(room), "updated": changed}
+
+
 def _reminder(note: PlantNote) -> dict:
     return {
         "note_id": note.id,
@@ -572,6 +692,7 @@ def get_watering_plan(ctx: ToolContext, args: dict) -> dict:
               .filter(or_(Plant.is_archived == False, Plant.is_archived.is_(None)),  # noqa: E712
                       Plant.watering_interval_days.isnot(None))
               .order_by(Plant.name).all())
+    plans = _plan_index(ctx.db)
     plan = []
     for plant in plants:
         if not include_rain and plant.is_outdoor and plant.reaches_rain:
@@ -588,6 +709,7 @@ def get_watering_plan(ctx: ToolContext, args: dict) -> dict:
             "watering_interval_days": plant.watering_interval_days,
             "last_watered": _iso(last_watered.get(plant.id)),
             "rain_counts": bool(plant.is_outdoor and plant.reaches_rain),
+            **({"room": (room.name if (room := plans.room_of(plant)) else None)} if plans else {}),
         })
     plan.sort(key=lambda item: (item["days_until_due"], item["plant"].lower()))
     unscheduled = (ctx.db.query(func.count(Plant.id))
@@ -787,12 +909,16 @@ TOOLS: list[Tool] = [
                             "description": "Only plants whose watering schedule says they are due (true) or not "
                                            "due (false). Plants without a schedule are never due."},
             "include_archived": {"type": "boolean", "default": False},
+            "room": {"type": "string",
+                     "description": "Only plants standing in this room on a floor plan (name, any case)"},
         },
     ),
     Tool(
         "get_plant", "Get plant details",
         "Full details for one plant: description, tags, recent waterings/fertilizings/notes, upcoming "
-        "reminders, latest care advice and photo ids.",
+        "reminders, latest care advice and photo ids. 'room' is the room it stands in on a floor plan, with "
+        "what is known there (light, temperature, humidity, how often windows are opened); take it into "
+        "account for care advice.",
         get_plant,
         properties={
             "plant_id": _PLANT_ID,
@@ -860,6 +986,14 @@ TOOLS: list[Tool] = [
         get_species_info,
         properties={"plant_id": _PLANT_ID},
         required=["plant_id"],
+    ),
+    Tool(
+        "list_rooms", "List rooms",
+        "Rooms drawn on the floor plans with their light (sunny, bright, partial, shade), temperature "
+        "(cool, normal, warm, and temperature_c if measured), humidity (dry, normal, humid, and "
+        "humidity_pct if measured) and how often windows are opened (rarely, sometimes, often), plus the "
+        "plants standing in each. Unknown details are left out. Needs floor plans switched on.",
+        list_rooms,
     ),
     Tool(
         "list_locations", "List garden locations",
@@ -967,6 +1101,28 @@ TOOLS: list[Tool] = [
         required=["plant_id"],
         write=True,
         idempotent=True,
+    ),
+    Tool(
+        "update_room", "Update room",
+        "Change what is known about a room on a floor plan (room ids from list_rooms). Only passed fields "
+        "change; null clears one. A measured temperature_c or humidity_pct sets the category itself "
+        "(humidity under 40 % is dry, over 60 % humid; under 16 °C is cool, over 23 °C warm), and a "
+        "category passed without a measurement clears the old measurement. Rooms are drawn in the app.",
+        update_room,
+        properties={
+            "room_id": {"type": "integer", "description": "Room id (from list_rooms)"},
+            "name": {"type": "string", "maxLength": 60},
+            "light": {"type": ["string", "null"], "enum": [*rooms_service.LIGHT, None]},
+            "temperature": {"type": ["string", "null"], "enum": [*rooms_service.TEMPERATURE, None]},
+            "temperature_c": {"type": ["number", "null"], "minimum": -20, "maximum": 50},
+            "humidity": {"type": ["string", "null"], "enum": [*rooms_service.HUMIDITY, None]},
+            "humidity_pct": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
+            "windows_opened": {"type": ["string", "null"], "enum": [*rooms_service.VENTILATION, None]},
+        },
+        required=["room_id"],
+        write=True,
+        idempotent=True,
+        audit_entity="floor_plan_room",
     ),
     Tool(
         "set_plant_tags", "Set plant tags",

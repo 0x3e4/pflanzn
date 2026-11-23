@@ -116,6 +116,8 @@ def _instructions() -> str:
     return (
         "Pflanzn is the user's plant collection: plants with photos, watering/fertilizing logs, notes and "
         "care advice. Look up plant ids with list_plants before calling tools that take plant_id. "
+        "Indoor plants can stand in rooms drawn on floor plans (list_rooms); a room's light, temperature, "
+        "humidity and airing are part of a plant's details and matter for care advice. "
         f"Times are in the {settings.TZ} timezone. Changes you make are attributed to the connected user "
         "and show up in the Pflanzn app immediately. There are no delete tools."
     )
@@ -160,7 +162,19 @@ def _call_tool(params: dict, principal: Principal, db: Session, request: Request
         return _result(msg_id, {"content": [{"type": "text", "text": "Internal error while running the tool."}],
                                 "isError": True})
 
-    if tool.write:
+    if tool.write and tool.audit_entity == "floor_plan_room":
+        record_audit(
+            request,
+            action=f"mcp.{tool.name}",
+            entity_type="floor_plan_room",
+            entity_id=arguments.get("room_id"),
+            user_id=principal.user.id if principal.user else None,
+            username=principal.user.username if principal.user else "mcp",
+            status_code=200,
+            details={"room_id": arguments.get("room_id"),
+                     "fields": output.get("updated") if isinstance(output, dict) else None},
+        )
+    elif tool.write:
         plant_ids = arguments.get("plant_ids") or ([arguments["plant_id"]] if "plant_id" in arguments else None)
         if output and isinstance(output, dict) and "id" in output and not plant_ids:
             plant_ids = [output["id"]]

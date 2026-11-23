@@ -29,6 +29,7 @@ from app.schemas import (
     FloorPlanUpdate,
 )
 from app.services import app_settings
+from app.services.floor_plan_rooms import derive_levels, room_points
 from app.utils.uploads import (
     UploadRejected,
     delete_image_variants,
@@ -86,24 +87,11 @@ def _store_image(upload: UploadFile) -> tuple[str, int, int]:
     return f"floorplans/{base_name}", width, height
 
 
-def humidity_level(pct: float) -> str:
-    """Relative humidity → category; most tropical houseplants want 40 % or more."""
-    return "dry" if pct < 40 else "normal" if pct <= 60 else "humid"
-
-
-def temperature_level(celsius: float) -> str:
-    return "cool" if celsius < 16 else "normal" if celsius <= 23 else "warm"
-
-
 def _room_response(room: FloorPlanRoom) -> FloorPlanRoomResponse:
-    try:
-        points = json.loads(room.points)
-    except (TypeError, ValueError):
-        points = []
     return FloorPlanRoomResponse(
         id=room.id,
         name=room.name,
-        points=points,
+        points=room_points(room),
         color=room.color,
         light=room.light,
         temperature=room.temperature,
@@ -284,11 +272,7 @@ def _apply_room_fields(room: FloorPlanRoom, fields: dict) -> None:
     for key in ("light", "temperature", "temperature_c", "humidity", "humidity_pct", "ventilation"):
         if key in fields:
             setattr(room, key, fields[key])
-    # A measured value decides the category, so the two can't disagree.
-    if room.humidity_pct is not None:
-        room.humidity = humidity_level(room.humidity_pct)
-    if room.temperature_c is not None:
-        room.temperature = temperature_level(room.temperature_c)
+    derive_levels(room)
 
 
 @router.post("/{plan_id}/rooms", response_model=FloorPlanRoomResponse)
