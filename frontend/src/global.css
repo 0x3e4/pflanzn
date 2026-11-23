@@ -386,8 +386,11 @@ button[aria-disabled="true"] {
     }
 }
 
-/* A few drawn leaves across the top of every page, fading out before the content gets busy. */
-.container::before {
+/* A few drawn leaves across the top of every page, fading out before the content gets busy.
+   Manage draws them in its content area (beside the sidebar), the login page behind its card. */
+.container::before,
+.profile-main-content::before,
+.login-container::before {
     content: "";
     position: absolute;
     inset: 0 0 auto;
@@ -406,9 +409,15 @@ button[aria-disabled="true"] {
     mask-repeat: repeat, no-repeat;
 }
 
-/* Manage: the sidebar would cover all but a few stray strokes. */
+/* Manage: the sidebar would cover the page-wide leaves; its content area has its own. */
 .profile-container::before {
     display: none;
+}
+
+.profile-main-content,
+.login-container {
+    position: relative;
+    isolation: isolate;
 }
 
 .flex-center {

@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Manage uses the full width on a desktop in every section: Customize, Profile, Weather, Integrations, MCP and Support no longer stop at a narrow column.
+- A new sign-in page: Pflanzn's name and what it does beside the form, labelled fields that password managers fill reliably, a button to show the password, a Caps Lock hint, and sign-in errors shown next to the form instead of only in a passing toast.
+- Manage and the sign-in page have the leaf texture of the other pages.
 
 ### Fixed
 

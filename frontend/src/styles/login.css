@@ -1,140 +1,297 @@
-/* Login Container */
+/* Login: the leaf texture over the whole page (global.css), a card with the brand on one side
+   and the form on the other; stacked, with a compact brand, on a phone. */
 .login-container {
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
     min-height: 82vh;
-    padding: 20px;
-}
-
-/* Login Card */
-.login-card {
-    background-color: var(--secondary-background-color);
-    border-radius: 16px;
-    box-shadow: 0px 12px 40px rgb(var(--shadow-rgb) / 0.4);
-    padding: 40px 36px;
-    width: 100%;
-    max-width: 380px;
-    text-align: center;
-}
-
-/* Login Header */
-.login-header {
-    margin-bottom: 28px;
-}
-
-.login-logo {
-    font-size: 40px;
-    color: var(--primary-color);
-    margin-bottom: 12px;
-}
-
-.login-header h2 {
-    margin: 0 0 6px;
-    color: var(--text-color);
-    font-size: 24px;
-    font-weight: 700;
-}
-
-.login-subtitle {
-    margin: 0;
-    color: var(--quinary-color);
-    font-size: 14px;
-}
-
-/* Login Form */
-.login-form {
-    text-align: center;
-    width: 100%;
-}
-
-/* Input Fields */
-.login-form input {
-    width: 100%;
-    padding: 16px 16px;
-    margin: 6px 0;
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
-    font-size: 15px;
-    background-color: var(--background-color);
-    color: var(--text-color);
-    outline: none;
-    transition:
-        border-color 0.3s ease,
-        box-shadow 0.3s ease;
+    padding: 32px 16px;
     box-sizing: border-box;
 }
 
-.login-form input:focus {
+/* Here the leaves fill the page behind the card instead of only its top. */
+.login-container::before {
+    height: 100%;
+    -webkit-mask-image: var(--leaf-tile), radial-gradient(ellipse at 50% 40%, black 30%, transparent 75%);
+    mask-image: var(--leaf-tile), radial-gradient(ellipse at 50% 40%, black 30%, transparent 75%);
+}
+
+.login-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    max-width: 420px;
+    overflow: hidden;
+    border-radius: 20px;
+    border: 1px solid var(--card-border);
+    background-color: var(--secondary-background-color);
+    box-shadow: 0 16px 48px rgb(var(--shadow-rgb) / 0.35);
+    text-align: left;
+}
+
+/* Brand side: tinted green with its own, slightly stronger leaves. */
+.login-brand {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    column-gap: 14px;
+    padding: 28px 28px 20px;
+    background-color: color-mix(in oklab, var(--button-primary-bg) 16%, var(--secondary-background-color));
+}
+
+.login-brand::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-color: var(--leaf-ink);
+    opacity: calc(var(--texture-opacity) * 1.6);
+    -webkit-mask-image: var(--leaf-tile), linear-gradient(to bottom, black, transparent);
+    -webkit-mask-composite: source-in;
+    mask-image: var(--leaf-tile), linear-gradient(to bottom, black, transparent);
+    mask-composite: intersect;
+    -webkit-mask-size:
+        600px 300px,
+        100% 100%;
+    mask-size:
+        600px 300px,
+        100% 100%;
+}
+
+.login-brand-logo {
+    grid-row: span 2;
+    width: 56px;
+    height: 56px;
+    object-fit: contain;
+}
+
+.login-brand-name {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--text-color);
+}
+
+.login-brand-tagline {
+    margin: 2px 0 0;
+    color: var(--muted-text-color);
+    font-size: 0.95rem;
+    line-height: 1.4;
+}
+
+/* The highlights only fit beside the form, not above it on a phone. */
+.login-highlights {
+    display: none;
+}
+
+.login-panel {
+    padding: 28px;
+}
+
+.login-panel h1 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 1.6rem;
+    color: var(--text-color);
+}
+
+.login-subtitle {
+    margin: 4px 0 20px;
+    color: var(--muted-text-color);
+    font-size: 0.95rem;
+}
+
+.login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.login-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.login-field label {
+    font-weight: 600;
+    font-size: 0.9rem;
+    color: var(--text-color);
+}
+
+.login-field input {
+    width: 100%;
+    min-height: 48px;
+    padding: 0 14px;
+    box-sizing: border-box;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background-color: var(--background-color);
+    color: var(--text-color);
+    font: inherit;
+    font-size: max(1rem, 1em);
+    transition:
+        border-color 0.2s ease,
+        box-shadow 0.2s ease;
+}
+
+.login-field input:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
     border-color: var(--primary-color);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color) 15%, transparent);
 }
 
-/* Login Button */
-.login-form button {
-    width: 100%;
-    padding: 16px;
-    background-color: var(--button-primary-bg);
-    color: var(--button-primary-ink);
+.login-password {
+    position: relative;
+}
+
+.login-password input {
+    padding-right: 52px;
+}
+
+.login-password-toggle {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    transform: translateY(-50%);
+    width: 44px;
+    height: 40px;
     border: none;
-    border-radius: 10px;
-    font-size: 16px;
-    font-weight: 600;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted-text-color);
     cursor: pointer;
-    transition:
-        background-color 0.3s ease,
-        transform 0.15s ease;
-    margin-top: 16px;
+}
+
+.login-password-toggle:hover,
+.login-password-toggle[aria-pressed="true"] {
+    color: var(--text-color);
+}
+
+.login-password-toggle:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 0;
+}
+
+.login-hint {
+    font-size: 0.85rem;
+    color: var(--muted-text-color);
+}
+
+.login-error {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border-left: 3px solid var(--tertiary-color);
+    background: color-mix(in oklab, var(--tertiary-color) 12%, transparent);
+    color: var(--text-color);
+    font-size: 0.9rem;
+}
+
+.login-panel > .login-error {
+    margin-bottom: 14px;
+}
+
+.login-submit {
+    width: 100%;
+    min-height: 50px;
+    margin-top: 4px;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-}
-
-.login-form button:hover {
-    background-color: var(--secondary-color);
-    transform: translateY(-1px);
-}
-
-.login-form button:active {
-    transform: translateY(0);
-}
-
-/* OIDC Button */
-.oidc-btn {
-    width: 100%;
-    padding: 16px;
-    font-size: 16px;
-    font-weight: 600;
     border: none;
     border-radius: 10px;
-    cursor: pointer;
-    transition:
-        background-color 0.3s ease,
-        transform 0.15s ease;
     background-color: var(--button-primary-bg);
     color: var(--button-primary-ink);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
 }
 
-.oidc-btn:hover {
-    background-color: var(--secondary-color);
-    transform: translateY(-1px);
+.login-submit:hover:not(:disabled) {
+    background-color: var(--button-primary-hover);
 }
 
-.oidc-btn:active {
-    transform: translateY(0);
+.login-submit:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
 }
 
-/* Mobile */
-@media (max-width: 480px) {
+.login-submit:disabled {
+    opacity: 0.7;
+    cursor: progress;
+}
+
+.login-oidc-note {
+    margin: 10px 0 0;
+    text-align: center;
+}
+
+/* Wider screens: brand and form side by side. */
+@media (min-width: 760px) {
     .login-card {
-        padding: 32px 24px;
+        max-width: 880px;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .login-brand {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: center;
+        padding: 48px 40px;
+    }
+
+    .login-brand-logo {
+        width: 72px;
+        height: 72px;
+        margin-bottom: 14px;
+    }
+
+    .login-brand-name {
+        font-size: 2.25rem;
+    }
+
+    .login-brand-tagline {
+        margin-top: 8px;
+        font-size: 1.05rem;
+    }
+
+    .login-highlights {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        margin: 28px 0 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .login-highlights li {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+        color: var(--text-color);
+        line-height: 1.4;
+    }
+
+    .login-highlights svg {
+        flex: none;
+        width: 1rem;
+        color: var(--primary-color);
+    }
+
+    .login-panel {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 48px 40px;
     }
 }
