@@ -21,10 +21,26 @@ import {
 import "../styles/weatherPanel.css";
 import { useTemperatureUnit } from "../hooks/useUiPreferences";
 import { formatTemperature } from "../services/temperature";
+import { formatPrecipitation, formatSnow } from "../services/wateringAmount";
+
+// The server's warning thresholds (notifications.FROST_C / HEAT_C), in °C
+const FROST_C = 0;
+const HEAT_C = 30;
 
 export default function WeatherPanel() {
     const { locale, tz: timezone } = useConfig();
     const temperatureUnit = useTemperatureUnit();
+
+    /** "−3 °C – 4 °C · frost": the 24-hour range, with the warning the server sends for it. */
+    const forecastText = (log: WeatherLog): string => {
+        if (log.forecast_min_c === null || log.forecast_max_c === null) return "-";
+        const range = `${formatTemperature(log.forecast_min_c, temperatureUnit)} – ${formatTemperature(log.forecast_max_c, temperatureUnit)}`;
+        const warnings = [
+            log.forecast_min_c <= FROST_C ? "frost" : null,
+            log.forecast_max_c >= HEAT_C ? "heat" : null,
+        ].filter(Boolean);
+        return warnings.length ? `${range} · ${warnings.join(", ")}` : range;
+    };
     const [configs, setConfigs] = useState<WeatherConfig[]>([]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -295,6 +311,9 @@ export default function WeatherPanel() {
                                         ? formatTemperature(weatherPreviews[config.id].temperature!, temperatureUnit)
                                         : ""}{" "}
                                     &middot; {weatherPreviews[config.id].rainfall_mm.toFixed(1)} mm rain
+                                    {weatherPreviews[config.id].snowfall_cm > 0 && (
+                                        <> &middot; {formatSnow(weatherPreviews[config.id].snowfall_cm)}</>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -384,8 +403,9 @@ export default function WeatherPanel() {
                                             <th>Time</th>
                                             <th>Location</th>
                                             <th>Condition</th>
-                                            <th>Rain</th>
+                                            <th title="Rain and melted snow, in mm of water">Rain / snow</th>
                                             <th>Temp</th>
+                                            <th title="Lowest and highest temperature of the next 24 hours">Next 24 h</th>
                                             <th>Watered</th>
                                         </tr>
                                     </thead>
@@ -406,12 +426,13 @@ export default function WeatherPanel() {
                                                 </td>
                                                 <td>{log.city_name || "-"}</td>
                                                 <td>{log.weather_condition || "-"}</td>
-                                                <td>{log.rainfall_mm.toFixed(1)} mm</td>
+                                                <td>{formatPrecipitation(log.rainfall_mm, log.snowfall_cm)}</td>
                                                 <td>
                                                     {log.temperature !== null
                                                         ? formatTemperature(log.temperature, temperatureUnit)
                                                         : "-"}
                                                 </td>
+                                                <td>{forecastText(log)}</td>
                                                 <td>
                                                     {log.auto_watered_count > 0
                                                         ? `${log.auto_watered_count} plants`
@@ -458,7 +479,7 @@ export default function WeatherPanel() {
                                 <tr>
                                     <th>Time</th>
                                     <th>Plant</th>
-                                    <th>Rain</th>
+                                    <th>Rain / snow</th>
                                     <th>Location</th>
                                 </tr>
                             </thead>
@@ -477,7 +498,7 @@ export default function WeatherPanel() {
                                         <td>
                                             <Link to={`/plant/${w.plant_id}`}>{w.plant_name}</Link>
                                         </td>
-                                        <td>{w.rainfall_mm !== null ? `${w.rainfall_mm.toFixed(1)} mm` : "-"}</td>
+                                        <td>{formatPrecipitation(w.rainfall_mm, w.snowfall_cm)}</td>
                                         <td>{w.city_name || "-"}</td>
                                     </tr>
                                 ))}

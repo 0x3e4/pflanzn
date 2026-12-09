@@ -149,24 +149,24 @@ The assistant picks the tools on its own from your question. You never name one 
 
 | Tool | Access | What it does |
 | --- | --- | --- |
-| `list_plants` | read | Plants with tags, outdoor flags, watering schedule, last watering and fertilizing, and the room each stands in. Filters by name, tag, indoor/outdoor, room and "needs water". |
-| `get_plant` | read | One plant in full: description, tags, recent waterings, fertilizing, notes, upcoming reminders, latest care advice, photo ids, and its room with light, temperature, humidity and airing. |
+| `list_plants` | read | Plants with tags, outdoor flags, watering schedule and amount, last watering and fertilizing, and the room each stands in. Filters by name, tag, indoor/outdoor, room and "needs water". |
+| `get_plant` | read | One plant in full: description, tags, watering amount, recent waterings (with the amount given, or the rain or snow that counted), fertilizing, notes, upcoming reminders, latest care advice, photo ids, and its room with light, temperature, humidity and airing. |
 | `get_plant_photo` | read | A photo of a plant, so the assistant can look at it. |
 | `list_tags` | read | All tags with the number of plants using each. |
-| `get_overview` | read | Collection figures, the plants that need water now, reminders of the next 7 days, the plants longest without water, and the latest rain check. |
-| `get_watering_plan` | read | When each plant with a watering schedule is due in the next N days (default 7), overdue ones first, with its room. |
+| `get_overview` | read | Collection figures, the plants that need water now (with their amount), reminders of the next 7 days, the plants longest without water, and the latest weather check: rain, snow, the temperature range of the next 24 hours and its frost or heat warning. |
+| `get_watering_plan` | read | When each plant with a watering schedule is due in the next N days (default 7), overdue ones first, with its amount and room. |
 | `list_reminders` | read | Reminders from today until N days ahead (default 14), for all plants or one, and whether each was sent. |
 | `get_species_info` | read | What Pl@ntNet and GBIF know about a plant's species: family, genus, common names, traits and pests, links. |
 | `get_recent_activity` | read | The care log of the last N days, for all plants or one. |
 | `list_rooms` | read | The [rooms](guide/locations.md#rooms) on your floor plans with light, temperature, humidity, how often windows are opened, and the plants in each. |
 | `list_locations` | read | Garden locations with coordinates and descriptions (when locations are enabled). |
-| `water_plants` | **write** | Log a watering for one or more plants, now or at a given time. |
+| `water_plants` | **write** | Log a watering for one or more plants, now or at a given time. `amount` (`little`, `moderate`, `plenty`) when you say how much; otherwise each plant's usual amount. |
 | `fertilize_plants` | **write** | Log fertilizing for one or more plants. |
 | `add_plant_note` | **write** | Add a note to a plant's timeline; with `remind_at` it is also a reminder (a date alone means 09:00). |
 | `update_note` | **write** | Change a note's text, set or move its reminder, or remove the reminder (`remind_at: null`). Notes are never deleted. |
 | `add_care_advice` | **write** | Save care advice the assistant wrote, into the plant's care advice history. |
-| `create_plant` | **write** | Add a plant with species, description, tags and watering interval. Photos are added in the app. |
-| `update_plant` | **write** | Change name, species, description, outdoor/rain flags or watering interval. |
+| `create_plant` | **write** | Add a plant with species, description, tags, watering interval and amount. Photos are added in the app. |
+| `update_plant` | **write** | Change name, species, description, outdoor/rain flags, watering interval or amount. |
 | `update_room` | **write** | Change a room's name, light, temperature, humidity or airing, e.g. a hygrometer reading. A measured value sets the category. Rooms are drawn in the app. |
 | `set_plant_tags` | **write** | Replace a plant's tags. Missing tags are created. |
 | `set_plant_archived` | **write** | Archive a plant with a reason, or restore it. Its history stays. |

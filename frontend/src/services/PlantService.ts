@@ -2,6 +2,7 @@ import apiClient from "./apiClient";
 import { withBusy } from "./busyOverlay";
 import { noteRemainingIdentifications } from "./identificationQuota";
 import { Plant, PlantNote } from "../types/Plant";
+import { WateringAmount } from "./wateringAmount";
 import { PlantIdentification } from "../types/Identification";
 
 const API_BASE = "/plants";
@@ -102,6 +103,10 @@ export interface GeneratedDescription {
     suggested_watering_interval_days: number | null;
     watering_interval_applied: boolean;
     watering_interval_days: number | null;
+    // The same for the amount per watering
+    suggested_watering_amount: WateringAmount | null;
+    watering_amount_applied: boolean;
+    watering_amount: WateringAmount | null;
 }
 
 export const generatePlantDescription = async (plantId: number, provider?: string): Promise<GeneratedDescription> => {
@@ -172,7 +177,11 @@ export const deleteCareAdvice = async (plantId: number, adviceId: number) => {
 };
 
 // Water plant
-export const waterPlant = async (plantId: number, data: { watered_at?: string; notes?: string }) => {
+export const waterPlant = async (
+    plantId: number,
+    // amount left out: the plant's usual amount
+    data: { watered_at?: string; amount?: WateringAmount },
+) => {
     const response = await apiClient.post(`${API_BASE}/${plantId}/watering`, data);
     return response.data;
 };
@@ -257,6 +266,8 @@ export interface WateringListItem {
     plant_name: string;
     watered_at: string;
     rainfall_mm: number | null;
+    snowfall_cm: number | null;
+    amount: WateringAmount | null;
     user_id: number | null;
     weather_config_name: string | null;
     tags: string[];

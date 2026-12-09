@@ -53,4 +53,5 @@ export interface AppSettings {
     notify_reminders: boolean;
     notify_watering: boolean;
     notify_watering_time: string;
+    notify_weather: boolean;
 }

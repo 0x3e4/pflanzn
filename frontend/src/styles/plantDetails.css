@@ -765,7 +765,8 @@ h3 {
     font-size: 0.9rem;
 }
 
-.plant-interval-row input {
+.plant-interval-row input,
+.plant-interval-row select {
     width: 72px;
     padding: 6px 8px;
     border: 1px solid var(--border-color);
@@ -773,6 +774,10 @@ h3 {
     background: var(--secondary-background-color);
     color: var(--text-color);
     font-size: 0.9rem;
+}
+
+.plant-interval-row select {
+    width: auto;
 }
 
 .plant-interval-badge {
@@ -939,7 +944,8 @@ body.modal-open {
     text-align: left;
 }
 
-.plant-water-time input {
+.plant-water-time input,
+.plant-water-time select {
     min-height: 40px;
     padding: 0 10px;
     border-radius: 8px;

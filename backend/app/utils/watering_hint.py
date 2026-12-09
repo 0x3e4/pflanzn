@@ -30,3 +30,23 @@ def split_watering_interval(text: str) -> tuple[str, Optional[int]]:
     if not MIN_INTERVAL_DAYS <= days <= MAX_INTERVAL_DAYS:
         return cleaned, None
     return cleaned, days
+
+
+# The second marker line: "WATERING_AMOUNT: little" (or moderate / plenty, models.WATERING_AMOUNTS).
+_AMOUNT_MARKER = re.compile(
+    r"^[ \t]*[`*_]*WATERING[ _]AMOUNT[`*_]*[ \t]*[:=][ \t]*[`*_]*([A-Za-z]+)\b[^\n]*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def split_watering_amount(text: str) -> tuple[str, Optional[str]]:
+    """Remove every watering-amount marker line; return the text and "little", "moderate" or
+    "plenty", or None when the model gave none or another word."""
+    from app.models import WATERING_AMOUNTS
+
+    matches = list(_AMOUNT_MARKER.finditer(text))
+    if not matches:
+        return text.strip(), None
+    cleaned = re.sub(r"\n{3,}", "\n\n", _AMOUNT_MARKER.sub("", text)).strip()
+    amount = matches[-1].group(1).lower()
+    return cleaned, amount if amount in WATERING_AMOUNTS else None

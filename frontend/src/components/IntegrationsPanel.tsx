@@ -16,10 +16,13 @@ import {
 } from "../services/NotificationService";
 import { LOW_QUOTA } from "../services/identificationQuota";
 import "../styles/integrations.css";
+import { useTemperatureUnit } from "../hooks/useUiPreferences";
+import { formatTemperature } from "../services/temperature";
 
 /** Admin view of what Pflanzn talks to: notifications (Apprise), Pl@ntNet and the AI providers. */
 export default function IntegrationsPanel() {
     const { llmProviders, identificationEnabled, locale, tz } = useConfig();
+    const temperatureUnit = useTemperatureUnit();
     const [notify, setNotify] = useState<NotificationStatus | null>(null);
     const [quota, setQuota] = useState<IdentificationQuota | null>(null);
     const [loading, setLoading] = useState(true);
@@ -51,6 +54,7 @@ export default function IntegrationsPanel() {
                     notify_reminders: saved.notify_reminders,
                     notify_watering: saved.notify_watering,
                     notify_watering_time: saved.notify_watering_time,
+                    notify_weather: saved.notify_weather,
                 },
             });
             toast.success("Saved.");
@@ -150,8 +154,20 @@ export default function IntegrationsPanel() {
                                 onBlur={(e) => e.target.value && save({ notify_watering_time: e.target.value })}
                             />
                         </div>
+                        <label className="manage-setting-row">
+                            <input
+                                type="checkbox"
+                                checked={notify.settings.notify_weather}
+                                disabled={saving}
+                                onChange={(e) => save({ notify_weather: e.target.checked })}
+                            />
+                            <span>Frost or heat ahead for outdoor plants</span>
+                        </label>
                         <p className="integration-muted">
-                            Only plants with a watering schedule count.{" "}
+                            The weather check looks 24 hours ahead: at {formatTemperature(0, temperatureUnit, 0)} or
+                            below, or from {formatTemperature(30, temperatureUnit, 0)}, each weather zone with outdoor
+                            plants gets one message a day, never at night.{" "}
+                            Only plants with a watering schedule count for the daily list.{" "}
                             {notify.plants_due_now === 0
                                 ? "None needs water right now."
                                 : `${notify.plants_due_now} need${notify.plants_due_now === 1 ? "s" : ""} water right now.`}

@@ -34,7 +34,7 @@ and `support`.
 | Section | Who | What it does |
 | --- | --- | --- |
 | **Customize** | everyone | Your own settings, stored with your account. See [Customize](#customize) below. |
-| **Weather** | everyone | Weather zones (a place with coordinates) for [rain watering](guide/plants.md#rain-counts-as-watering), the latest weather checks and the plants watered by rain. |
+| **Weather** | everyone | Weather zones (a place with coordinates) for [rain and snow watering](guide/plants.md#rain-counts-as-watering), the latest weather checks with rain, snow and the temperature range of the next 24 hours (marked *frost* or *heat*), and the plants watered by rain or snow. |
 | **Integrations** | admins | [Notifications](notifications.md) (where they go, reminders on or off, the daily watering digest and its time, *Send a test*), how many Pl@ntNet identifications are left today, and the configured AI providers with their models. |
 | **Share** | admins | Read-only [share links](access.md#share-links), with or without an expiry. Needs accounts and `SHOW_PROTECTED_VIEW=true`. |
 | **Floor plans** | members | Upload and order [floor plans](guide/locations.md#floor-plans); an admin switches the feature on here. |

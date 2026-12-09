@@ -15,7 +15,12 @@ from app.schemas import (
     WeatherConfigUpdate,
     WeatherLogPaginatedResponse,
 )
-from app.services.weather_service import check_and_auto_water, get_current_weather
+from app.services.weather_service import (
+    check_and_auto_water,
+    get_current_weather,
+    parse_rainfall,
+    parse_snowfall,
+)
 from app.utils.errors import public_error
 
 logger = logging.getLogger(__name__)
@@ -183,8 +188,7 @@ def get_current_weather_endpoint(
         weather_desc = data.get("weather", [{}])[0].get("description", "")
         temp = data.get("main", {}).get("temp")
         humidity = data.get("main", {}).get("humidity")
-        rain = data.get("rain", {})
-        rainfall = rain.get("1h", rain.get("3h", 0.0))
+        rainfall = parse_rainfall(data)
 
         return {
             "condition": weather_main,
@@ -192,6 +196,7 @@ def get_current_weather_endpoint(
             "temperature": temp,
             "humidity": humidity,
             "rainfall_mm": rainfall,
+            "snowfall_cm": parse_snowfall(data),
             "city_name": config.city_name,
         }
     except Exception as e:
@@ -264,6 +269,7 @@ def get_auto_waterings(
             watered_at=w.watered_at,
             city_name=city_name or default_city,
             rainfall_mm=w.rainfall_mm,
+            snowfall_cm=w.snowfall_cm,
         )
         for w, plant_id, plant_name, _wc_id, city_name in rows
     ]

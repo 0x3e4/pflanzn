@@ -1,5 +1,6 @@
 import logging
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 
 import requests
 from sqlalchemy.orm import Session
@@ -41,12 +42,13 @@ def _get_openweathermap(latitude: float, longitude: float) -> dict:
 
 
 def _get_open_meteo_current(latitude: float, longitude: float) -> dict:
-    """Fetch current weather from Open-Meteo (free, no key needed)."""
+    """Fetch current weather from Open-Meteo (free, no key needed), shaped like
+    OpenWeatherMap's answer: rain and snow in mm of water for the last hour."""
     url = "https://api.open-meteo.com/v1/forecast"
     params = {
         "latitude": latitude,
         "longitude": longitude,
-        "current": "temperature_2m,relative_humidity_2m,precipitation,weather_code",
+        "current": "temperature_2m,relative_humidity_2m,rain,showers,snowfall,weather_code",
         "timezone": "auto",
     }
     response = requests.get(url, params=params, timeout=10)
@@ -65,44 +67,67 @@ def _get_open_meteo_current(latitude: float, longitude: float) -> dict:
             "temp": current.get("temperature_2m"),
             "humidity": current.get("relative_humidity_2m"),
         },
-        "rain": {"1h": current.get("precipitation", 0.0)},
+        "rain": {"1h": (current.get("rain") or 0.0) + (current.get("showers") or 0.0)},
+        "snow": {"1h": snow_cm_to_water_mm(current.get("snowfall") or 0.0)},
     }
 
 
-def _get_recent_rainfall(latitude: float, longitude: float, hours: int) -> float:
+# Open-Meteo: "7 cm of snow = 10 mm of precipitation water equivalent".
+SNOW_CM_PER_WATER_MM = 0.7
+
+
+def snow_cm_to_water_mm(cm: float) -> float:
+    return cm / SNOW_CM_PER_WATER_MM
+
+
+def _get_recent_and_forecast(latitude: float, longitude: float, hours: int) -> dict:
     """
-    Check how much it rained in the last N hours using Open-Meteo historical data.
-    This is free and doesn't require an API key.
+    From Open-Meteo (free, no key): what fell in the last N hours and the temperature
+    range of the next 24. Precipitation counts rain, showers and melted snow alike.
+
+    Returns {"water_mm", "snowfall_cm", "forecast_min_c", "forecast_max_c"}; the
+    forecast values are None when the answer has no hours ahead.
     """
     now = datetime.now(timezone.utc)
     start = now - timedelta(hours=hours)
+    ahead = now + timedelta(hours=24)
 
     url = "https://api.open-meteo.com/v1/forecast"
     params = {
         "latitude": latitude,
         "longitude": longitude,
-        "hourly": "precipitation",
+        "hourly": "precipitation,snowfall,temperature_2m",
         "start_date": start.strftime("%Y-%m-%d"),
-        "end_date": now.strftime("%Y-%m-%d"),
+        "end_date": ahead.strftime("%Y-%m-%d"),
         "timezone": "UTC",
     }
     response = requests.get(url, params=params, timeout=10)
     response.raise_for_status()
-    data = response.json()
-
-    hourly = data.get("hourly", {})
+    hourly = response.json().get("hourly", {})
     times = hourly.get("time", [])
-    precip = hourly.get("precipitation", [])
 
-    # Sum precipitation for the last N hours only (exclude future forecast)
-    total = 0.0
+    def at(name: str, i: int) -> Optional[float]:
+        values = hourly.get(name) or []
+        return values[i] if i < len(values) else None
+
+    water = snow = 0.0
+    temps = []
     cutoff = start.strftime("%Y-%m-%dT%H:00")
     now_str = now.strftime("%Y-%m-%dT%H:00")
+    ahead_str = ahead.strftime("%Y-%m-%dT%H:00")
     for i, t in enumerate(times):
-        if cutoff <= t <= now_str and i < len(precip) and precip[i] is not None:
-            total += precip[i]
+        if cutoff <= t <= now_str:  # past hours only, each value sums its preceding hour
+            water += at("precipitation", i) or 0.0
+            snow += at("snowfall", i) or 0.0
+        elif now_str < t <= ahead_str and at("temperature_2m", i) is not None:
+            temps.append(at("temperature_2m", i))
 
-    return total
+    return {
+        "water_mm": round(water, 2),
+        "snowfall_cm": round(snow, 2),
+        "forecast_min_c": min(temps) if temps else None,
+        "forecast_max_c": max(temps) if temps else None,
+    }
 
 
 def _wmo_to_condition(code: int) -> str:
@@ -144,16 +169,23 @@ def _wmo_to_description(code: int) -> str:
 
 
 def parse_rainfall(weather_data: dict) -> float:
-    """Extract rainfall in mm from weather response (works for both APIs)."""
-    rain = weather_data.get("rain", {})
-    return rain.get("1h", rain.get("3h", 0.0))
+    """Rain (without snow) in mm from a current-weather answer (works for both APIs)."""
+    rain = weather_data.get("rain") or {}
+    return rain.get("1h", rain.get("3h", 0.0)) or 0.0
+
+
+def parse_snowfall(weather_data: dict) -> float:
+    """Snow in cm from a current-weather answer; both APIs give it in mm of water."""
+    snow = weather_data.get("snow") or {}
+    return round((snow.get("1h", snow.get("3h", 0.0)) or 0.0) * SNOW_CM_PER_WATER_MM, 2)
 
 
 def check_and_auto_water(db: Session) -> int:
     """
     Check weather for all enabled configs and auto-water outdoor plants
-    that reach rain. Uses recent rainfall history (not just current weather)
-    to avoid missing rain between checks.
+    that reach rain. Uses recent precipitation history (not just current weather)
+    to avoid missing rain between checks. Snow counts too: it melts into the soil.
+    Logs the 24-hour temperature forecast and sends frost / heat warnings.
     Returns total number of plants watered.
     """
     configs = db.query(WeatherConfig).filter(WeatherConfig.enabled == True).all()
@@ -163,6 +195,7 @@ def check_and_auto_water(db: Session) -> int:
     check_interval = settings.WEATHER_CHECK_INTERVAL_HOURS
     total_watered = 0
     watered_plant_ids: set = set()
+    logs: list[tuple[WeatherConfig, WeatherLog]] = []
 
     for config in configs:
         try:
@@ -172,42 +205,32 @@ def check_and_auto_water(db: Session) -> int:
             logger.error(f"Failed to fetch weather for config {config.id}: {e}")
             continue
 
-        # Check recent rainfall over the check interval period
+        current_snow_cm = parse_snowfall(weather_data)
+        current_water = parse_rainfall(weather_data) + snow_cm_to_water_mm(current_snow_cm)
+        # Recent precipitation over the check interval, and the next 24 hours
         try:
-            recent_rainfall = _get_recent_rainfall(
-                config.latitude, config.longitude, hours=check_interval
-            )
+            recent = _get_recent_and_forecast(config.latitude, config.longitude, hours=check_interval)
         except Exception as e:
-            logger.warning(f"Failed to fetch rainfall history for config {config.id}: {e}")
-            recent_rainfall = parse_rainfall(weather_data)
+            logger.warning(f"Failed to fetch precipitation history for config {config.id}: {e}")
+            recent = {"water_mm": 0.0, "snowfall_cm": 0.0, "forecast_min_c": None, "forecast_max_c": None}
 
         weather_main = weather_data.get("weather", [{}])[0].get("main", "Unknown")
         temperature = weather_data.get("main", {}).get("temp")
-        current_rainfall = parse_rainfall(weather_data)
 
-        # Use the higher of current or recent rainfall
-        effective_rainfall = max(current_rainfall, recent_rainfall)
+        # Use the higher of current or recent precipitation
+        if current_water > recent["water_mm"]:
+            effective_water, effective_snow = current_water, current_snow_cm
+        else:
+            effective_water, effective_snow = recent["water_mm"], recent["snowfall_cm"]
+        effective_water = round(effective_water, 2)
+        snowfall_cm = round(effective_snow, 2) or None
 
-        # Check if rainfall exceeds configured threshold
-        is_raining = effective_rainfall >= settings.WEATHER_RAINFALL_THRESHOLD_MM
+        # Check if precipitation exceeds configured threshold
+        is_wet = effective_water >= settings.WEATHER_RAINFALL_THRESHOLD_MM
 
         watered_count = 0
-        if is_raining:
-            query = db.query(Plant).filter(
-                Plant.is_outdoor == True,
-                Plant.reaches_rain == True,
-                Plant.is_archived == False,
-            )
-            # Plants explicitly assigned to this zone always match. Unassigned plants
-            # (weather_config_id IS NULL) only match the single default config, so a
-            # rainy zone cannot water plants that belong to (or default to) a dry one.
-            if config.is_default:
-                query = query.filter(
-                    (Plant.weather_config_id == config.id) | (Plant.weather_config_id.is_(None))
-                )
-            else:
-                query = query.filter(Plant.weather_config_id == config.id)
-            plants = query.all()
+        if is_wet:
+            plants = _zone_plants(db, config, Plant.reaches_rain == True)
 
             check_time = datetime.now()
             today_start = check_time.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -226,7 +249,8 @@ def check_and_auto_water(db: Session) -> int:
                         plant_id=plant.id,
                         watered_at=check_time,
                         user_id=None,
-                        rainfall_mm=effective_rainfall,
+                        rainfall_mm=effective_water,
+                        snowfall_cm=snowfall_cm,
                     )
                     db.add(watering)
                     watered_plant_ids.add(plant.id)
@@ -237,13 +261,41 @@ def check_and_auto_water(db: Session) -> int:
             longitude=config.longitude,
             city_name=config.city_name,
             weather_condition=weather_main,
-            rainfall_mm=effective_rainfall,
+            rainfall_mm=effective_water,
+            snowfall_cm=snowfall_cm,
             temperature=temperature,
+            forecast_min_c=recent["forecast_min_c"],
+            forecast_max_c=recent["forecast_max_c"],
             auto_watered_count=watered_count,
         )
         db.add(log)
+        logs.append((config, log))
         total_watered += watered_count
 
     db.commit()
     logger.info(f"Weather check complete. {total_watered} plants auto-watered.")
+
+    from app.services import notifications
+
+    for config, log in logs:
+        try:
+            notifications.send_weather_warnings(db, config, log)
+        except Exception as e:  # a warning must never break the check
+            logger.warning(f"Weather warning for config {config.id} failed ({type(e).__name__}): {e}")
     return total_watered
+
+
+def _zone_plants(db: Session, config: WeatherConfig, *extra_filters) -> list[Plant]:
+    """Active outdoor plants of a weather zone. Plants explicitly assigned to the zone
+    always match; unassigned ones (weather_config_id IS NULL) only match the default
+    zone, so a rainy zone cannot water plants that belong to (or default to) a dry one."""
+    query = db.query(Plant).filter(
+        Plant.is_outdoor == True,
+        (Plant.is_archived == False) | (Plant.is_archived.is_(None)),
+        *extra_filters,
+    )
+    if config.is_default:
+        query = query.filter((Plant.weather_config_id == config.id) | (Plant.weather_config_id.is_(None)))
+    else:
+        query = query.filter(Plant.weather_config_id == config.id)
+    return query.order_by(Plant.name).all()

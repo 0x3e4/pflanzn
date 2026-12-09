@@ -12,6 +12,7 @@ ALL_SETTINGS = {
     "notify_reminders": True,
     "notify_watering": True,
     "notify_watering_time": "08:00",
+    "notify_weather": True,
 }
 
 

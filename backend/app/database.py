@@ -106,11 +106,18 @@ def _ensure_weather_schema():
         log_columns = {column["name"] for column in inspector.get_columns("weather_logs")}
         if "city_name" not in log_columns:
             _execute_ddl("ALTER TABLE weather_logs ADD COLUMN city_name VARCHAR(255) NULL AFTER longitude")
+        for column in ("snowfall_cm", "forecast_min_c", "forecast_max_c"):
+            if column not in log_columns:
+                _execute_ddl(f"ALTER TABLE weather_logs ADD COLUMN {column} FLOAT NULL")
 
     if "plant_waterings" in tables:
         watering_columns = {column["name"] for column in inspector.get_columns("plant_waterings")}
         if "rainfall_mm" not in watering_columns:
             _execute_ddl("ALTER TABLE plant_waterings ADD COLUMN rainfall_mm FLOAT NULL")
+        if "snowfall_cm" not in watering_columns:
+            _execute_ddl("ALTER TABLE plant_waterings ADD COLUMN snowfall_cm FLOAT NULL")
+        if "amount" not in watering_columns:
+            _execute_ddl("ALTER TABLE plant_waterings ADD COLUMN amount VARCHAR(16) NULL")
 
     if "plants" in tables:
         plant_columns = {column["name"] for column in inspector.get_columns("plants")}
@@ -162,6 +169,8 @@ def _ensure_plants_schema():
     plant_columns = {column["name"] for column in inspector.get_columns("plants")}
     if "watering_interval_days" not in plant_columns:
         _execute_ddl("ALTER TABLE plants ADD COLUMN watering_interval_days INT NULL")
+    if "watering_amount" not in plant_columns:
+        _execute_ddl("ALTER TABLE plants ADD COLUMN watering_amount VARCHAR(16) NULL")
     if "floor_plan_id" not in plant_columns:
         _execute_ddl("ALTER TABLE plants ADD COLUMN floor_plan_id INT NULL")
         _execute_ddl("CREATE INDEX ix_plants_floor_plan_id ON plants (floor_plan_id)")

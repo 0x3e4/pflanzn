@@ -76,9 +76,9 @@ What is sent, and when, is set under Manage → Integrations. See [Notifications
 
 | Variable | Default | What it controls |
 | --- | --- | --- |
-| `WEATHER_ENABLED` | `true` | The rain check that waters outdoor plants automatically. Uses Open-Meteo, no key needed. |
-| `WEATHER_CHECK_INTERVAL_HOURS` | `1` | How often the rain check runs. |
-| `WEATHER_RAINFALL_THRESHOLD_MM` | `10.0` | Rain above this counts as watering for plants marked *reaches rain*. |
+| `WEATHER_ENABLED` | `true` | The weather check: rain and snow water outdoor plants automatically, and frost or heat in the next 24 hours sends a [warning](notifications.md). Uses Open-Meteo, no key needed. |
+| `WEATHER_CHECK_INTERVAL_HOURS` | `1` | How often the weather check runs. |
+| `WEATHER_RAINFALL_THRESHOLD_MM` | `10.0` | Precipitation above this (rain and melted snow, in mm of water) counts as watering for plants marked *reaches rain*. |
 | `OPENWEATHERMAP_API_KEY` | — | Optional: shows the current weather. |
 
 ## Frontend container

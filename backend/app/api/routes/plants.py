@@ -59,7 +59,7 @@ from app.utils.errors import public_error
 from app.utils.time import utcnow
 from app.utils.uploads import IMAGE_VARIANTS, MAX_PHOTO_PIXELS, UploadRejected, open_upload_image
 from app.utils.uploads import generate_image_variants as _generate_image_variants
-from app.utils.watering_hint import split_watering_interval
+from app.utils.watering_hint import split_watering_amount, split_watering_interval
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
@@ -140,6 +140,7 @@ def create_plant(plant_data: PlantCreate, db: Session = Depends(get_db), current
         is_outdoor=plant_data.is_outdoor or False,
         reaches_rain=plant_data.reaches_rain or False,
         watering_interval_days=plant_data.watering_interval_days,
+        watering_amount=plant_data.watering_amount,
     )
     db.add(new_plant)
     db.commit()
@@ -191,6 +192,7 @@ def _plant_summaries(db: Session) -> List[PlantResponse]:
                 reaches_rain=plant.reaches_rain,
                 weather_config_id=plant.weather_config_id,
                 watering_interval_days=plant.watering_interval_days,
+                watering_amount=plant.watering_amount,
             )
         )
     return result
@@ -720,11 +722,15 @@ async def generate_species_description_for_plant(
         description, suggested_interval = split_watering_interval(
             llm.generate_species_description(common_name, species)
         )
+        description, suggested_amount = split_watering_amount(description)
         plant.description = description
-        # The suggestion only fills an empty field; an interval someone set by hand stays.
+        # Suggestions only fill empty fields; what someone set by hand stays.
         interval_applied = suggested_interval is not None and plant.watering_interval_days is None
         if interval_applied:
             plant.watering_interval_days = suggested_interval
+        amount_applied = suggested_amount is not None and plant.watering_amount is None
+        if amount_applied:
+            plant.watering_amount = suggested_amount
         db.commit()
         db.refresh(plant)
 
@@ -734,6 +740,9 @@ async def generate_species_description_for_plant(
             "suggested_watering_interval_days": suggested_interval,
             "watering_interval_applied": interval_applied,
             "watering_interval_days": plant.watering_interval_days,
+            "suggested_watering_amount": suggested_amount,
+            "watering_amount_applied": amount_applied,
+            "watering_amount": plant.watering_amount,
         }
 
     except Exception as e:
@@ -756,6 +765,7 @@ def water_plant(
         plant_id=plant_id,
         watered_at=watering_data.watered_at or utcnow(),
         user_id=(current_user.id if current_user else None),
+        amount=watering_data.amount or plant.watering_amount,
     )
     db.add(watering)
     db.commit()
@@ -839,6 +849,8 @@ def list_all_waterings(
             plant_name=plant_name,
             watered_at=w.watered_at,
             rainfall_mm=w.rainfall_mm,
+            snowfall_cm=w.snowfall_cm,
+            amount=w.amount,
             user_id=w.user_id,
             weather_config_name=(
                 (city_name or default_city) if w.user_id is None else None
@@ -1108,10 +1120,13 @@ def get_plant_activities(
             "watering_id": watering.id,
             "user_name": watering.created_by.username if watering.created_by else None,
             "is_auto_watered": watering.user_id is None,
+            "amount": watering.amount,
         }
         if watering.user_id is None:
             activity_data["rainfall_threshold_mm"] = settings.WEATHER_RAINFALL_THRESHOLD_MM
             activity_data["weather_zone"] = weather_zone_name
+            activity_data["rainfall_mm"] = watering.rainfall_mm
+            activity_data["snowfall_cm"] = watering.snowfall_cm
         activities.append({
             "id": f"watering_{watering.id}",
             "plant_id": plant_id,

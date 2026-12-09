@@ -12,7 +12,9 @@ What gets sent (each switchable in Manage → Notifications):
 
 - reminders: a note with a "remind me" time, once it is due;
 - the watering digest: once a day at a set time, the plants whose watering schedule
-  says they are due (or overdue).
+  says they are due (or overdue);
+- weather warnings: frost or heat in the next 24 hours for a weather zone with outdoor
+  plants, at most one of each per zone and day, not at night.
 """
 import logging
 import re
@@ -165,13 +167,18 @@ def plants_due_for_water(db: Session) -> list[tuple[Plant, int]]:
     return due
 
 
+# How the digest names a plant's usual amount (models.WATERING_AMOUNTS)
+AMOUNT_WORDS = {"little": "a little water", "moderate": "moderate water", "plenty": "plenty of water"}
+
+
 def watering_digest_text(due: list[tuple[Plant, int]]) -> tuple[str, str]:
     count = len(due)
     title = f"{count} plant{'s' if count != 1 else ''} need{'s' if count == 1 else ''} water"
     lines = []
     for plant, overdue in due:
         when = "today" if overdue <= 0 else f"{overdue} day{'s' if overdue != 1 else ''} overdue"
-        lines.append(f"• {plant.name} ({when})")
+        amount = AMOUNT_WORDS.get(plant.watering_amount or "")
+        lines.append(f"• {plant.name} ({when}{f', {amount}' if amount else ''})")
     base = settings.public_base_url
     if base:
         lines.append(f"\n{base}/plants?needs_water=1")
@@ -217,6 +224,80 @@ def send_watering_digest(db: Session, now: Optional[datetime] = None) -> bool:
         except Exception:
             pass
         return False
+
+
+# Frost from 0 °C down, heat from 30 °C up (forecast for the next 24 hours).
+FROST_C = 0.0
+HEAT_C = 30.0
+# Warnings wait for the morning: the forecast looks 24 hours ahead, so nothing is missed.
+WARNING_HOURS = range(7, 22)
+
+
+def _temp(celsius: float) -> str:
+    """Both units, e.g. "−3 °C (27 °F)": the unit is a setting in each reader's app."""
+    # round() to int: -0.4 becomes 0, not "-0"
+    return f"{round(celsius)} °C ({round(celsius * 9 / 5 + 32)} °F)".replace("-", "−")
+
+
+def weather_warnings(log) -> list[tuple[str, str]]:
+    """(kind, headline) for what a weather log's 24-hour forecast warns about."""
+    warnings = []
+    if log.forecast_min_c is not None and log.forecast_min_c <= FROST_C:
+        warnings.append(("frost", f"Frost ahead: down to {_temp(log.forecast_min_c)}"))
+    if log.forecast_max_c is not None and log.forecast_max_c >= HEAT_C:
+        warnings.append(("heat", f"Heat ahead: up to {_temp(log.forecast_max_c)}"))
+    return warnings
+
+
+WARNING_ADVICE = {
+    "frost": "Bring tender plants in, or cover them and keep their pots off the cold ground.",
+    "heat": "Water early in the morning and give pots shade: they dry out within a day.",
+}
+
+
+def send_weather_warnings(db: Session, config, log, now: Optional[datetime] = None) -> int:
+    """Frost / heat warnings for one weather zone after a weather check; returns how
+    many went out. Once per zone, kind and local day; only for zones with outdoor plants."""
+    if not configured() or not app_settings.get_setting(db, "notify_weather"):
+        return 0
+    now_local = (now or datetime.now(timezone.utc)).astimezone(LOCAL_TZ)
+    if now_local.hour not in WARNING_HOURS:
+        return 0
+    warnings = weather_warnings(log)
+    if not warnings:
+        return 0
+
+    from app.core.security import redis_client
+    from app.services.weather_service import _zone_plants
+
+    plants = _zone_plants(db, config)
+    if not plants:
+        return 0
+    names = ", ".join(p.name for p in plants[:15]) + (f" and {len(plants) - 15} more" if len(plants) > 15 else "")
+    where = config.city_name or "your weather zone"
+    sent = 0
+    for kind, headline in warnings:
+        key = f"pflanzn:notify:weather:{config.id}:{kind}:{now_local.date().isoformat()}"
+        try:
+            if not redis_client.set(key, "1", nx=True, ex=3 * 24 * 3600):
+                continue
+        except Exception as e:  # Redis down: skip rather than repeat every check
+            logger.warning(f"Weather warning skipped, Redis unavailable ({type(e).__name__})")
+            return sent
+        body = f"Outdoor plants there: {names}.\n{WARNING_ADVICE[kind]}"
+        base = settings.public_base_url
+        if base:
+            body += f"\n\n{base}/plants"
+        try:
+            send(f"{headline} in {where}", body, notify_type="warning")
+            sent += 1
+        except NotificationError as e:
+            logger.warning(f"Weather warning not sent: {e}")
+            try:
+                redis_client.delete(key)  # try again on the next check
+            except Exception:
+                pass
+    return sent
 
 
 def run_once(db: Session) -> None:

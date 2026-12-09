@@ -1,6 +1,7 @@
 # Notifications
 
-Pflanzn can tell you when a **reminder** is due and, once a day, which **plants need water**. It
+Pflanzn can tell you when a **reminder** is due, once a day which **plants need water**, and when
+**frost or heat** is ahead for your outdoor plants. It
 doesn't talk to Telegram, ntfy, Matrix, Discord or mail itself: it hands each message to an
 [Apprise](https://github.com/caronc/apprise-api) server, which knows about
 [more than a hundred services](https://github.com/caronc/apprise/wiki).
@@ -34,11 +35,17 @@ Admins choose under **Manage → Integrations**:
   within a minute of its time, with a link to the plant. Reminders more than two days late (the
   backend was down, or notifications were off) are skipped rather than sent long after the fact.
 - **Plants that need water, every day at** a time you pick (08:00 by default, in `TZ`). One message
-  lists every plant whose watering schedule says *today* or *overdue*, most overdue first. Plants
-  without a schedule, and archived ones, never count. Nothing is sent when no plant is due.
+  lists every plant whose watering schedule says *today* or *overdue*, most overdue first, with its
+  [amount](guide/plants.md#how-much-water) ("Fern (today, plenty of water)"). Plants without a
+  schedule, and archived ones, never count. Nothing is sent when no plant is due.
+- **Frost or heat ahead for outdoor plants.** The [weather check](guide/plants.md#rain-counts-as-watering)
+  looks 24 hours ahead. When it expects 0 °C or below, or 30 °C or more, each weather zone with
+  outdoor plants gets a warning: "Frost ahead: down to −3 °C (27 °F) in Graz", the outdoor plants
+  there, and what to do. At most one frost and one heat warning per zone and day, only between 07:00
+  and 22:00. Needs `WEATHER_ENABLED=true`.
 
 *Send a test* sends the digest as it would look right now, or a short test message when nothing is
 due. If it fails, the error says why (Apprise unreachable, or the HTTP status it answered).
 
 With several backend workers, each message still goes out once: a reminder is claimed in the
-database before it is sent, and the daily digest is claimed in Redis.
+database before it is sent, and the daily digest and the weather warnings are claimed in Redis.

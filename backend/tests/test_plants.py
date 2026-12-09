@@ -112,6 +112,39 @@ class TestWateringInterval:
         assert body["last_watered"].startswith("2026-11-01")
 
 
+class TestWateringAmount:
+    def _plant(self, amount):
+        from app.models import Plant
+
+        return Plant(id=1, name="Fern", watering_amount=amount)
+
+    def test_create_and_reject_unknown_amounts(self, client, mock_db):
+        added = []
+        mock_db.add.side_effect = added.append
+        mock_db.refresh.side_effect = lambda p: setattr(p, "id", 1)
+
+        response = client.post("/api/plants/", json={"name": "Aloe", "watering_amount": "little"})
+        assert response.status_code == 200
+        assert added[0].watering_amount == "little"
+        assert response.json()["watering_amount"] == "little"
+        assert client.post("/api/plants/", json={"name": "Aloe", "watering_amount": "lots"}).status_code == 422
+
+    def test_watering_takes_the_plants_usual_amount_unless_told(self, client, mock_db):
+        mock_db.query.return_value.filter.return_value.first.return_value = self._plant("plenty")
+        added = []
+        mock_db.add.side_effect = added.append
+        mock_db.refresh.side_effect = lambda w: setattr(w, "id", 5)
+
+        assert client.post("/api/plants/1/watering", json={}).json()["amount"] == "plenty"
+        assert client.post("/api/plants/1/watering", json={"amount": "little"}).json()["amount"] == "little"
+        assert [w.amount for w in added] == ["plenty", "little"]
+
+    def test_watering_without_any_amount(self, client, mock_db):
+        mock_db.query.return_value.filter.return_value.first.return_value = self._plant(None)
+        mock_db.refresh.side_effect = lambda w: setattr(w, "id", 5)
+        assert client.post("/api/plants/1/watering", json={}).json()["amount"] is None
+
+
 class TestWateringDue:
     def test_no_interval_is_never_due(self):
         from app.services.mcp_tools import _watering_due

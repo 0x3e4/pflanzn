@@ -6,6 +6,13 @@ from typing import Optional
 
 from app.core.config import settings
 
+# models.WATERING_AMOUNTS, as the care helper prompt describes them
+AMOUNT_TEXT = {
+    "little": "a little (a small sip, soil kept barely moist)",
+    "moderate": "moderate (until the top soil is moist)",
+    "plenty": "plenty (soaked until water runs out of the pot)",
+}
+
 
 class PromptConfig:
     """Centralized prompt templates and configurations for LLM operations."""
@@ -35,7 +42,11 @@ class PromptConfig:
             f"After the description, add one last line in exactly this form, in English: "
             f"'WATERING_INTERVAL_DAYS: N', where N is the usual number of days between waterings "
             f"for this plant kept in a pot indoors during the growing season, as one whole number. "
-            f"Software reads that line and removes it from the description."
+            f"Then one more line in exactly this form, in English: 'WATERING_AMOUNT: X', where X is "
+            f"'little' (a small sip, the soil stays barely moist, like succulents and cacti), "
+            f"'moderate' (until the top few centimetres of soil are moist) or 'plenty' (soak the pot "
+            f"until water runs out of the drainage holes). "
+            f"Software reads those lines and removes them from the description."
         )
 
     @staticmethod
@@ -54,6 +65,7 @@ class PromptConfig:
         vision: bool,
         reference=None,
         user_message: Optional[str] = None,
+        watering_amount: Optional[str] = None,
     ) -> str:
         """
         Generate prompt for care advice from the plant's data, history and photos.
@@ -72,6 +84,8 @@ class PromptConfig:
             f"Location: {location}.",
             f"Planned watering interval: every {watering_interval_days} days."
             if watering_interval_days else "Planned watering interval: not set.",
+            f"Usual amount per watering: {AMOUNT_TEXT[watering_amount]}."
+            if watering_amount in AMOUNT_TEXT else "Usual amount per watering: not set.",
             f"Recent waterings, newest first: {', '.join(waterings) if waterings else 'none recorded'}.",
             f"Recent fertilizing, newest first: {', '.join(fertilizings) if fertilizings else 'none recorded'}.",
         ]

@@ -136,9 +136,11 @@ def _plant(tmp_path, image_count=4):
         images.append(SimpleNamespace(image_path=f"img{i}", uploaded_at=datetime(2026, 10, 1 + i)))
     return SimpleNamespace(
         id=1, name="Gummi", species="Ficus elastica", is_outdoor=False, reaches_rain=False,
-        watering_interval_days=7, images=images,
-        waterings=[SimpleNamespace(watered_at=datetime(2026, 10, 20), rainfall_mm=None),
-                   SimpleNamespace(watered_at=datetime(2026, 10, 27), rainfall_mm=None)],
+        watering_interval_days=7, watering_amount="plenty", images=images,
+        waterings=[SimpleNamespace(watered_at=datetime(2026, 10, 20), rainfall_mm=None, snowfall_cm=None,
+                                   amount="little"),
+                   SimpleNamespace(watered_at=datetime(2026, 10, 27), rainfall_mm=None, snowfall_cm=None,
+                                   amount=None)],
         fertilizings=[SimpleNamespace(fertilized_at=datetime(2026, 9, 1))],
         notes=[SimpleNamespace(created_at=datetime(2026, 10, 15), note_text="Moved next to the window")],
         care_advice=[SimpleNamespace(generated_at=datetime(2026, 9, 10), advice_text="Water less often.")],
@@ -162,7 +164,8 @@ class TestCareContext:
 
         context = build_care_context(plant_db, 1, "Die Pflanze verliert Blätter")
         prompt = context.prompt
-        for expected in ("Gummi", "Ficus elastica", "every 7 days", "2026-10-27, 2026-10-20", "2026-09-01",
+        for expected in ("Gummi", "Ficus elastica", "every 7 days", "2026-10-27, 2026-10-20 (a little)", "2026-09-01",
+                         "Usual amount per watering: plenty",
                          "Moved next to the window", "Water less often.", "https://identify.plantnet.org/x",
                          "https://en.wikipedia.org/wiki/Ficus_elastica", "<plantnet>\nGrowth form\nTree\n</plantnet>",
                          "Die Pflanze verliert Blätter", "2026-10-04, 2026-10-03, 2026-10-02"):

@@ -32,9 +32,11 @@ With no description yet, a plant offers two ways to get one:
 - **Generate** one with AI (*More → Write description with AI*). The AI writes a short botanical
   description covering habitat, appearance, care and one interesting fact, in `LLM_LANGUAGE`.
 
-A generated description also suggests the **watering interval**. If the plant has none yet,
-Pflanzn sets it right away, so the plant joins the watering schedule. An interval you set yourself
-is never changed; the message then just names the suggestion.
+A generated description also suggests the **watering interval** and the
+[amount per watering](plants.md#how-much-water). If the plant has none yet, Pflanzn sets them right
+away, so the plant joins the watering schedule. What you set yourself is never changed; the message
+then just names the suggestion. Care advice knows the amount too, and how much each recent watering
+was.
 
 ## Care advice
 

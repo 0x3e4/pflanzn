@@ -53,9 +53,9 @@ class TestGenerateDescriptionSetsInterval:
             llm.return_value.generate_species_description.return_value = generated
             return client.post(f"/api/plants/{plant.id}/generate_description")
 
-    def _plant(self, interval=None):
+    def _plant(self, interval=None, amount=None):
         return SimpleNamespace(id=1, name="Rubber plant", species="Ficus elastica",
-                               description=None, watering_interval_days=interval)
+                               description=None, watering_interval_days=interval, watering_amount=amount)
 
     def test_fills_an_empty_interval(self, client, mock_db, writer):
         plant = self._plant()
@@ -85,3 +85,31 @@ class TestGenerateDescriptionSetsInterval:
         assert body["suggested_watering_interval_days"] is None
         assert body["watering_interval_applied"] is False
         assert plant.watering_interval_days is None
+
+    def test_fills_an_empty_amount_and_keeps_one_set_by_hand(self, client, mock_db, writer):
+        generated = f"{TEXT}\nWATERING_INTERVAL_DAYS: 9\nWATERING_AMOUNT: plenty"
+        plant = self._plant()
+        body = self._post(client, mock_db, plant, generated).json()
+        assert body["description"] == TEXT
+        assert (body["suggested_watering_amount"], body["watering_amount_applied"]) == ("plenty", True)
+        assert plant.watering_amount == "plenty"
+
+        plant = self._plant(amount="little")
+        body = self._post(client, mock_db, plant, generated).json()
+        assert (body["watering_amount_applied"], body["watering_amount"]) == (False, "little")
+        assert plant.watering_amount == "little"
+
+
+class TestSplitWateringAmount:
+    @pytest.mark.parametrize("line", ["WATERING_AMOUNT: Moderate", "**Watering amount** = moderate.",
+                                      "watering_amount:moderate (top soil moist)"])
+    def test_reads_and_removes_the_marker(self, line):
+        from app.utils.watering_hint import split_watering_amount
+
+        assert split_watering_amount(f"{TEXT}\n{line}") == (TEXT, "moderate")
+
+    def test_unknown_word_is_dropped_but_still_removed(self):
+        from app.utils.watering_hint import split_watering_amount
+
+        assert split_watering_amount(f"{TEXT}\nWATERING_AMOUNT: lots") == (TEXT, None)
+        assert split_watering_amount(TEXT) == (TEXT, None)

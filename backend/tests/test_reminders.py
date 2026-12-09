@@ -104,9 +104,12 @@ class TestWateringPlan:
             return local.astimezone(timezone.utc).replace(tzinfo=None)
 
         plants = [
-            SimpleNamespace(id=1, name="Ivy", watering_interval_days=7, is_outdoor=False, reaches_rain=False),
-            SimpleNamespace(id=2, name="Fern", watering_interval_days=3, is_outdoor=False, reaches_rain=False),
-            SimpleNamespace(id=3, name="Cactus", watering_interval_days=30, is_outdoor=False, reaches_rain=False),
+            SimpleNamespace(id=1, name="Ivy", watering_interval_days=7, watering_amount=None, is_outdoor=False,
+                            reaches_rain=False),
+            SimpleNamespace(id=2, name="Fern", watering_interval_days=3, watering_amount="plenty", is_outdoor=False,
+                            reaches_rain=False),
+            SimpleNamespace(id=3, name="Cactus", watering_interval_days=30, watering_amount="little", is_outdoor=False,
+                            reaches_rain=False),
         ]
         db = MagicMock()
         db.query.return_value.filter.return_value.order_by.return_value.all.return_value = plants

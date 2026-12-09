@@ -57,6 +57,15 @@ def _load_images(plant: Plant, max_images: int) -> list[CareImage]:
     return images
 
 
+def _watering_text(w) -> str:
+    """"2026-12-01 (snow)", "2026-11-20 (rain)", "2026-11-18 (a little)"."""
+    if w.rainfall_mm:
+        kind = "snow" if w.snowfall_cm else "rain"
+    else:
+        kind = {"little": "a little", "moderate": "moderate", "plenty": "plenty"}.get(w.amount or "")
+    return w.watered_at.strftime("%Y-%m-%d") + (f" ({kind})" if kind else "")
+
+
 def build_care_context(db: Session, plant_id: int, user_message: Optional[str] = None,
                        max_images: int = MAX_IMAGES) -> CareContext:
     """max_images=0 for providers that only take text."""
@@ -78,9 +87,8 @@ def build_care_context(db: Session, plant_id: int, user_message: Optional[str] =
         is_outdoor=bool(plant.is_outdoor),
         reaches_rain=bool(plant.reaches_rain),
         watering_interval_days=plant.watering_interval_days,
-        waterings=[
-            w.watered_at.strftime("%Y-%m-%d") + (" (rain)" if w.rainfall_mm else "") for w in waterings
-        ],
+        watering_amount=plant.watering_amount,
+        waterings=[_watering_text(w) for w in waterings],
         fertilizings=[f.fertilized_at.strftime("%Y-%m-%d") for f in fertilizings],
         notes=[(n.created_at.strftime("%Y-%m-%d"), n.note_text) for n in notes],
         previous_advice=(previous.generated_at.strftime("%Y-%m-%d"), previous.advice_text) if previous else None,

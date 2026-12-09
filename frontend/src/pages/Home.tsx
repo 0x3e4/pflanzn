@@ -24,6 +24,7 @@ import { HomeAreas, HomeLately, HomeReminders, HomeRhythm } from "../components/
 import { relativeDay } from "../services/dates";
 import { useUiPreferences } from "../hooks/useUiPreferences";
 import { HomeSection } from "../config/uiPreferences";
+import { amountPhrase } from "../services/wateringAmount";
 
 type HomeOverview = {
     active: number;
@@ -206,8 +207,12 @@ export default function Home() {
                                                 )}
                                                 <span className="home-due-names">
                                                     <span className="home-due-name">{plant.name}</span>
-                                                    {plant.species && (
-                                                        <span className="home-due-species">{plant.species}</span>
+                                                    {(plant.species || plant.watering_amount) && (
+                                                        <span className="home-due-species">
+                                                            {[plant.species, amountPhrase(plant.watering_amount)]
+                                                                .filter(Boolean)
+                                                                .join(" · ")}
+                                                        </span>
                                                     )}
                                                 </span>
                                             </Link>

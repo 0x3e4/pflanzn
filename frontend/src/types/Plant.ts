@@ -1,3 +1,4 @@
+import { WateringAmount } from "../services/wateringAmount";
 import { Tag } from "./Tag";
 
 export interface Plant {
@@ -19,6 +20,8 @@ export interface Plant {
     reaches_rain: boolean;
     weather_config_id: number | null;
     watering_interval_days: number | null;
+    /** How much it usually gets per watering; null = not set. */
+    watering_amount: WateringAmount | null;
     /** Only in list responses (GET /plants/?summary=true), where the history lists are empty. */
     watering_count?: number;
     fertilizing_count?: number;
@@ -33,6 +36,11 @@ export interface PlantImage {
 export interface PlantWatering {
     id: number;
     watered_at: string;
+    /** By hand: how much was given. */
+    amount?: WateringAmount | null;
+    /** By the weather check: all precipitation in mm of water, and the snow part in cm. */
+    rainfall_mm?: number | null;
+    snowfall_cm?: number | null;
 }
 
 export interface PlantFertilizing {

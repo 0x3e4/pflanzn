@@ -40,6 +40,11 @@ class User(Base):
     care_advice_created = relationship("PlantCareAdvice", back_populates="created_by")
     notes_created = relationship("PlantNote", back_populates="created_by")
 
+# How much water a plant gets per watering, least first. Stored as these strings on
+# plants.watering_amount (its usual amount) and plant_waterings.amount (one watering).
+WATERING_AMOUNTS = ("little", "moderate", "plenty")
+
+
 class Plant(Base):
     __tablename__ = "plants"
     id = Column(Integer, primary_key=True, index=True)
@@ -52,6 +57,8 @@ class Plant(Base):
     reaches_rain = Column(Boolean, default=False)
     weather_config_id = Column(Integer, ForeignKey("weather_configs.id", ondelete="SET NULL"), nullable=True)
     watering_interval_days = Column(Integer, nullable=True)
+    # How much it gets per watering: "little" | "moderate" | "plenty" (WATERING_AMOUNTS), NULL = not set
+    watering_amount = Column(String(16), nullable=True)
     # Spot on a floor plan, as fractions (0..1) of the plan image's width/height.
     floor_plan_id = Column(Integer, ForeignKey("floor_plans.id", ondelete="SET NULL"), nullable=True, index=True)
     plan_x = Column(Float, nullable=True)
@@ -77,7 +84,12 @@ class PlantWatering(Base):
     id = Column(Integer, primary_key=True, index=True)
     plant_id = Column(Integer, ForeignKey("plants.id"), nullable=False)
     watered_at = Column(DateTime, nullable=False)
+    # Weather waterings: all precipitation in mm of water (rain + melted snow), and the
+    # snow part of it in cm. Set only on waterings by the weather check.
     rainfall_mm = Column(Float, nullable=True)
+    snowfall_cm = Column(Float, nullable=True)
+    # By hand: how much was given ("little" | "moderate" | "plenty"), NULL = not said
+    amount = Column(String(16), nullable=True)
 
     user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
 
@@ -299,7 +311,11 @@ class WeatherLog(Base):
     city_name = Column(String(255), nullable=True)
     weather_condition = Column(String(100), nullable=True)
     rainfall_mm = Column(Float, default=0.0)
+    snowfall_cm = Column(Float, nullable=True)
     temperature = Column(Float, nullable=True)
+    # Lowest and highest temperature forecast for the next 24 hours (frost / heat warnings)
+    forecast_min_c = Column(Float, nullable=True)
+    forecast_max_c = Column(Float, nullable=True)
     auto_watered_count = Column(Integer, default=0)
 
     __table_args__ = (

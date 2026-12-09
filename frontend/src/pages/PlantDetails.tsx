@@ -77,6 +77,15 @@ import { setOverlayOpen } from "../services/overlayControl";
 import Skeleton from "react-loading-skeleton";
 import "react-loading-skeleton/dist/skeleton.css";
 import { formatWateringDue, getWateringStatus, wateringBadgeVariant } from "../services/wateringSchedule";
+import {
+    WATERING_AMOUNTS,
+    WateringAmount,
+    amountHint,
+    amountLabel,
+    amountWords,
+    formatSnow,
+    isWateringAmount,
+} from "../services/wateringAmount";
 import "../styles/listView.css";
 
 type ActionLoadingState = {
@@ -149,6 +158,8 @@ export default function PlantDetails() {
     const [expandedAdvice, setExpandedAdvice] = useState<Set<string>>(() => new Set());
     // Actions: "Water now" logs the current time unless a time was picked.
     const [showWaterTime, setShowWaterTime] = useState(false);
+    // With the time: how much was given this once ("" = the plant's usual amount)
+    const [waterAmount, setWaterAmount] = useState<WateringAmount | "">("");
     const [moreOpen, setMoreOpen] = useState(false);
     const moreRef = useRef<HTMLDivElement>(null);
     const [feedExpanded, setFeedExpanded] = useState(false);
@@ -352,7 +363,10 @@ export default function PlantDetails() {
                 .toUTC()
                 .toISO({ includeOffset: false });
 
-            const newWatering = await waterPlant(Number(plantId), { watered_at: wateringDateTimeUTC });
+            const newWatering = await waterPlant(Number(plantId), {
+                watered_at: wateringDateTimeUTC,
+                ...(showWaterTime && waterAmount ? { amount: waterAmount } : {}),
+            });
 
             // Update plant state directly instead of reloading everything
             if (plant) {
@@ -366,7 +380,8 @@ export default function PlantDetails() {
                 });
             }
 
-            toast.success("Watering logged successfully!");
+            const given = amountWords(newWatering?.amount);
+            toast.success(given ? `Watering logged: ${given}` : "Watering logged successfully!");
 
             // Always refresh activity feed
             loadActivities();
@@ -436,19 +451,28 @@ export default function PlantDetails() {
                           ...current,
                           description: result.description,
                           watering_interval_days: result.watering_interval_days,
+                          watering_amount: result.watering_amount,
                       }
                     : current,
             );
             const suggested = result.suggested_watering_interval_days;
+            const parts: string[] = [];
             if (result.watering_interval_applied && suggested) {
-                toast.success(`Description saved. Watering every ${suggested} days, set from it.`);
+                parts.push(`Watering every ${suggested} days, set from it.`);
             } else if (suggested && suggested !== result.watering_interval_days) {
-                toast.success(
-                    `Description saved. It suggests watering every ${suggested} days; your ${result.watering_interval_days} days stay.`,
+                parts.push(
+                    `It suggests watering every ${suggested} days; your ${result.watering_interval_days} days stay.`,
                 );
-            } else {
-                toast.success("Description saved.");
             }
+            const suggestedAmount = amountWords(result.suggested_watering_amount);
+            if (result.watering_amount_applied && suggestedAmount) {
+                parts.push(`Amount: ${suggestedAmount}, set from it.`);
+            } else if (suggestedAmount && result.suggested_watering_amount !== result.watering_amount) {
+                parts.push(
+                    `It suggests ${suggestedAmount} water; your ${amountWords(result.watering_amount)} stays.`,
+                );
+            }
+            toast.success(["Description saved.", ...parts].join(" "));
         } catch (error) {
             toast.error((error as Error).message || "Failed to generate description.");
         } finally {
@@ -748,9 +772,14 @@ export default function PlantDetails() {
                 if (activity.activity_data?.is_auto_watered) {
                     const zone = activity.activity_data.weather_zone;
                     const threshold = activity.activity_data.rainfall_threshold_mm;
-                    return `Plant was watered due to rain${threshold ? ` (≥${threshold}mm` : ""}${zone ? `, ${zone})` : threshold ? ")" : ""}`;
+                    const snow = activity.activity_data.snowfall_cm;
+                    const cause = snow ? `snow (${formatSnow(snow).replace(" snow", "")})` : "rain";
+                    return `Plant was watered due to ${cause}${threshold ? ` (≥${threshold}mm` : ""}${zone ? `, ${zone})` : threshold ? ")" : ""}`;
                 }
-                return `Plant was watered${userName ? ` by ${userName}` : ""}`;
+                {
+                    const given = amountWords(activity.activity_data?.amount);
+                    return `Plant was watered${given ? ` ${given}` : ""}${userName ? ` by ${userName}` : ""}`;
+                }
             case "fertilizing":
                 return `Plant was fertilized${userName ? ` by ${userName}` : ""}`;
             case "care_advice":
@@ -809,6 +838,19 @@ export default function PlantDetails() {
             await updatePlant(plant.id, { watering_interval_days: value });
             setPlant({ ...plant, watering_interval_days: value });
             toast.success(value ? `Watering every ${value} day${value === 1 ? "" : "s"}` : "Watering schedule removed");
+        } catch (err) {
+            toast.error((err as Error).message);
+        }
+    };
+
+    const handleSaveWateringAmount = async (value: string) => {
+        if (!plant) return;
+        const amount = isWateringAmount(value) ? value : null;
+        if (amount === (plant.watering_amount ?? null)) return;
+        try {
+            await updatePlant(plant.id, { watering_amount: amount });
+            setPlant({ ...plant, watering_amount: amount });
+            toast.success(amount ? `Usual amount: ${amountWords(amount)}` : "Usual amount removed");
         } catch (err) {
             toast.error((err as Error).message);
         }
@@ -1242,11 +1284,12 @@ export default function PlantDetails() {
                                                     DateTime.now().setZone(timezone).toISO({ includeOffset: false }) ??
                                                         "",
                                                 );
+                                                setWaterAmount(plant.watering_amount ?? "");
                                             }
                                             setShowWaterTime(open);
                                         }}
                                     >
-                                        <summary>Watered earlier? Set the time</summary>
+                                        <summary>Watered earlier or a different amount?</summary>
                                         <label className="plant-water-time">
                                             <span>Watered or fertilized at</span>
                                             <input
@@ -1254,6 +1297,26 @@ export default function PlantDetails() {
                                                 value={selectedDateTime.slice(0, 16)}
                                                 onChange={(e) => setSelectedDateTime(e.target.value)}
                                             />
+                                        </label>
+                                        <label className="plant-water-time">
+                                            <span>Amount given</span>
+                                            <select
+                                                value={waterAmount}
+                                                onChange={(e) =>
+                                                    setWaterAmount(isWateringAmount(e.target.value) ? e.target.value : "")
+                                                }
+                                            >
+                                                <option value="">
+                                                    {plant.watering_amount
+                                                        ? `Usual (${amountLabel(plant.watering_amount)})`
+                                                        : "Not said"}
+                                                </option>
+                                                {WATERING_AMOUNTS.map((a) => (
+                                                    <option key={a.value} value={a.value}>
+                                                        {a.label}
+                                                    </option>
+                                                ))}
+                                            </select>
                                         </label>
                                     </details>
                                     <div className="plant-actions-secondary">
@@ -1505,6 +1568,27 @@ export default function PlantDetails() {
                                     Set an interval to show this plant under #needs_water when it is due.
                                 </small>
                             )}
+                            <label className="plant-interval-row">
+                                <span>Amount</span>
+                                <select
+                                    value={plant.watering_amount ?? ""}
+                                    onChange={(e) => handleSaveWateringAmount(e.target.value)}
+                                    disabled={!isLoggedIn}
+                                    aria-label="Usual amount per watering"
+                                >
+                                    <option value="">Not set</option>
+                                    {WATERING_AMOUNTS.map((a) => (
+                                        <option key={a.value} value={a.value}>
+                                            {a.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            <small className="plant-interval-hint">
+                                {plant.watering_amount
+                                    ? amountHint(plant.watering_amount)
+                                    : "How much it gets each time: some plants want a sip, others a soak."}
+                            </small>
                         </div>
                     )}
 

@@ -21,6 +21,8 @@ SETTINGS: dict[str, tuple[type, Any]] = {
     "notify_reminders": (bool, True),
     "notify_watering": (bool, True),
     "notify_watering_time": (str, "08:00"),
+    # Frost / heat ahead for a weather zone with outdoor plants (needs the weather check).
+    "notify_weather": (bool, True),
 }
 
 

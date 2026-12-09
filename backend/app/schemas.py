@@ -61,6 +61,9 @@ class TagResponse(BaseModel):
 class TagListResponse(BaseModel):
     tags: List[TagResponse]
 
+# models.WATERING_AMOUNTS
+WateringAmount = Literal["little", "moderate", "plenty"]
+
 class PlantCreate(BaseModel):
     name: str
     species: Optional[str] = None
@@ -70,6 +73,7 @@ class PlantCreate(BaseModel):
     reaches_rain: Optional[bool] = False
     weather_config_id: Optional[int] = None
     watering_interval_days: Optional[int] = Field(None, ge=1, le=365)
+    watering_amount: Optional[WateringAmount] = None
 
 class PlantUpdate(BaseModel):
     name: Optional[str] = None
@@ -80,6 +84,7 @@ class PlantUpdate(BaseModel):
     reaches_rain: Optional[bool] = None
     weather_config_id: Optional[int] = None
     watering_interval_days: Optional[int] = Field(None, ge=1, le=365)
+    watering_amount: Optional[WateringAmount] = None
 
 class PlantImageResponse(BaseModel):
     id: int
@@ -100,10 +105,15 @@ class IdentifyRequest(BaseModel):
 
 class PlantWateringCreate(BaseModel):
     watered_at: Optional[datetime] = None
+    # Left out: the plant's usual amount (if it has one)
+    amount: Optional[WateringAmount] = None
 
 class PlantWateringResponse(BaseModel):
     id: int
     watered_at: datetime
+    amount: Optional[str] = None
+    rainfall_mm: Optional[float] = None
+    snowfall_cm: Optional[float] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -202,6 +212,7 @@ class PlantResponse(BaseModel):
     reaches_rain: Optional[bool] = False
     weather_config_id: Optional[int] = None
     watering_interval_days: Optional[int] = None
+    watering_amount: Optional[str] = None
     # Only in GET /plants/?summary=true, where the lists above are left out.
     watering_count: Optional[int] = None
     fertilizing_count: Optional[int] = None
@@ -367,7 +378,10 @@ class WeatherLogResponse(BaseModel):
     city_name: Optional[str] = None
     weather_condition: Optional[str] = None
     rainfall_mm: float
+    snowfall_cm: Optional[float] = None
     temperature: Optional[float] = None
+    forecast_min_c: Optional[float] = None
+    forecast_max_c: Optional[float] = None
     auto_watered_count: int
 
     model_config = ConfigDict(from_attributes=True)
@@ -380,6 +394,7 @@ class AutoWateringResponse(BaseModel):
     watered_at: datetime
     city_name: Optional[str] = None
     rainfall_mm: Optional[float] = None
+    snowfall_cm: Optional[float] = None
 
 
 class AutoWateringPaginatedResponse(BaseModel):
@@ -395,6 +410,8 @@ class WateringListItemResponse(BaseModel):
     plant_name: str
     watered_at: datetime
     rainfall_mm: Optional[float] = None
+    snowfall_cm: Optional[float] = None
+    amount: Optional[str] = None
     user_id: Optional[int] = None
     weather_config_name: Optional[str] = None
     tags: List[str] = []
@@ -517,6 +534,7 @@ class AppSettingsResponse(BaseModel):
     notify_reminders: bool
     notify_watering: bool
     notify_watering_time: str
+    notify_weather: bool
 
 
 class AppSettingsUpdate(BaseModel):
@@ -527,6 +545,7 @@ class AppSettingsUpdate(BaseModel):
     notify_reminders: Optional[bool] = None
     notify_watering: Optional[bool] = None
     notify_watering_time: Optional[str] = Field(None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    notify_weather: Optional[bool] = None
 
 
 class FloorPlanPlacement(BaseModel):

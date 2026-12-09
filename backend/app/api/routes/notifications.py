@@ -24,7 +24,7 @@ def notification_status(db: Session = Depends(get_db), _=Depends(require_admin_w
         **notification_service.target_summary(),
         "settings": {
             key: app_settings.get_setting(db, key)
-            for key in ("notify_reminders", "notify_watering", "notify_watering_time")
+            for key in ("notify_reminders", "notify_watering", "notify_watering_time", "notify_weather")
         },
         "plants_due_now": len(due),
     }

@@ -12,6 +12,8 @@ export interface NotificationStatus {
         notify_reminders: boolean;
         notify_watering: boolean;
         notify_watering_time: string;
+        // Frost or heat ahead for a weather zone with outdoor plants
+        notify_weather: boolean;
     };
     plants_due_now: number;
 }

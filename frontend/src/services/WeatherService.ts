@@ -18,7 +18,9 @@ export interface WeatherCurrent {
     description: string;
     temperature: number | null;
     humidity: number | null;
+    /** Rain in mm (without snow) and snow in cm, in the last hour */
     rainfall_mm: number;
+    snowfall_cm: number;
     city_name: string | null;
 }
 
@@ -27,8 +29,13 @@ export interface WeatherLog {
     checked_at: string;
     city_name: string | null;
     weather_condition: string | null;
+    /** All precipitation in mm of water (melted snow included); snowfall_cm is the snow part */
     rainfall_mm: number;
+    snowfall_cm: number | null;
     temperature: number | null;
+    /** Lowest / highest temperature forecast for the next 24 hours */
+    forecast_min_c: number | null;
+    forecast_max_c: number | null;
     auto_watered_count: number;
 }
 
@@ -39,6 +46,7 @@ export interface AutoWatering {
     watered_at: string;
     city_name: string | null;
     rainfall_mm: number | null;
+    snowfall_cm: number | null;
 }
 
 export const fetchWeatherConfigs = async (): Promise<WeatherConfig[]> => {

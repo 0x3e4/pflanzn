@@ -19,6 +19,7 @@ import {
 import { useConfig } from "../context/ConfigContext";
 import { useModalA11y } from "../hooks/useModalA11y";
 import "../styles/wateringsPanel.css";
+import { amountLabel, formatPrecipitation } from "../services/wateringAmount";
 
 const PAGE_SIZE = 25;
 
@@ -154,7 +155,9 @@ export default function WateringsPanel() {
                             <th>Watered at</th>
                             <th>Plant</th>
                             <th>Tags</th>
-                            <th>Rain</th>
+                            <th title="By hand: the amount given. By the weather: rain and melted snow in mm of water">
+                                Amount / rain
+                            </th>
                             <th>Source</th>
                         </tr>
                     </thead>
@@ -229,8 +232,8 @@ export default function WateringsPanel() {
                                         </td>
                                         <td>
                                             {w.rainfall_mm !== null && w.rainfall_mm !== undefined
-                                                ? `${w.rainfall_mm.toFixed(1)} mm`
-                                                : "—"}
+                                                ? formatPrecipitation(w.rainfall_mm, w.snowfall_cm)
+                                                : (amountLabel(w.amount) ?? "—")}
                                         </td>
                                         <td>{sourceLabel}</td>
                                     </tr>

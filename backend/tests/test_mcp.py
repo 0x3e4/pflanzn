@@ -241,6 +241,40 @@ class TestMcpProtocol:
         assert mock_db.add.call_count == 2
         mock_db.commit.assert_called_once()
 
+    def _water(self, client, mock_db, arguments):
+        _route_queries(mock_db, {Plant: [Plant(id=1, name="Fern", watering_amount="plenty"),
+                                         Plant(id=2, name="Aloe", watering_amount=None)]})
+        body = client.post("/api/mcp", json=_rpc("tools/call", {
+            "name": "water_plants", "arguments": {"plant_ids": [1, 2], **arguments},
+        })).json()
+        return body["result"]
+
+    def test_water_plants_records_each_plants_usual_amount(self, client, mock_db):
+        result = self._water(client, mock_db, {})
+        assert [(p["name"], p["amount"]) for p in json.loads(result["content"][0]["text"])["watered"]] == [
+            ("Fern", "plenty"), ("Aloe", None)]
+        assert [c.args[0].amount for c in mock_db.add.call_args_list] == ["plenty", None]
+
+    def test_water_plants_with_an_amount(self, client, mock_db):
+        self._water(client, mock_db, {"amount": "little"})
+        assert [c.args[0].amount for c in mock_db.add.call_args_list] == ["little", "little"]
+
+    def test_water_plants_rejects_an_unknown_amount(self, client, mock_db):
+        result = self._water(client, mock_db, {"amount": "a bucket"})
+        assert result["isError"] is True
+        assert "little, moderate, plenty" in result["content"][0]["text"]
+        mock_db.commit.assert_not_called()
+
+    def test_update_plant_sets_and_clears_the_watering_amount(self, client, mock_db):
+        plant = Plant(id=1, name="Fern", watering_amount=None)
+        _route_queries(mock_db, {Plant: plant})
+        for value in ("moderate", None):
+            body = client.post("/api/mcp", json=_rpc("tools/call", {
+                "name": "update_plant", "arguments": {"plant_id": 1, "watering_amount": value},
+            })).json()
+            assert json.loads(body["result"]["content"][0]["text"])["updated"] == ["watering_amount"]
+            assert plant.watering_amount == value
+
     def test_future_timestamp_rejected(self, client, mock_db):
         _route_queries(mock_db, {Plant: [Plant(id=1, name="Fern")]})
         future = (datetime.utcnow() + timedelta(days=2)).isoformat()

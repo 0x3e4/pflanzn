@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import settings
 from app.models import (
+    WATERING_AMOUNTS,
     FloorPlanRoom,
     Location,
     Plant,
@@ -303,11 +304,19 @@ def _plant_summary(plant: Plant, last_watered: dict, last_fertilized: dict,
         "last_watered": _iso(watered),
         "days_since_watered": _days_since(watered),
         "watering_interval_days": plant.watering_interval_days,
+        "watering_amount": plant.watering_amount,
         "days_until_watering_due": days_until_due,
         "needs_water": needs_water,
         "last_fertilized": _iso(last_fertilized.get(plant.id)),
         **(_plan_fields(plant, plans) if plans else {}),
     }
+
+
+def _watering_source(w: PlantWatering) -> Optional[str]:
+    """"auto (snow)" / "auto (rain)" for waterings by the weather check, else None."""
+    if w.user_id is None and w.rainfall_mm is not None:
+        return "auto (snow)" if w.snowfall_cm else "auto (rain)"
+    return None
 
 
 def _plan_fields(plant: Plant, plans: rooms_service.PlanIndex) -> dict:
@@ -384,14 +393,17 @@ def get_plant(ctx: ToolContext, args: dict) -> dict:
         "reaches_rain": bool(plant.reaches_rain),
         **_plant_spot(plant, _plan_index(db)),
         "watering_interval_days": plant.watering_interval_days,
+        "watering_amount": plant.watering_amount,
         "weather_zone": plant.weather_config.city_name if plant.weather_config else None,
         "url": _plant_url(plant.id),
         "timezone": settings.TZ,
         "recent_waterings": [
             {
                 "at": _iso(w.watered_at),
-                "source": "auto (rain)" if w.user_id is None and w.rainfall_mm is not None else "manual",
+                "source": _watering_source(w) or "manual",
+                "amount": w.amount,
                 "rainfall_mm": w.rainfall_mm,
+                "snowfall_cm": w.snowfall_cm,
             }
             for w in waterings
         ],
@@ -486,7 +498,9 @@ def get_overview(ctx: ToolContext, args: dict) -> dict:
     ]
     overview = {
         "active_plants": stats["totalPlants"],
-        "needs_water_now": [{"id": p["id"], "name": p["name"]} for p in due_now],
+        "needs_water_now": [
+            {"id": p["id"], "name": p["name"], "watering_amount": p["watering_amount"]} for p in due_now
+        ],
         "reminders_next_7_days": [_reminder(n) for n in reminder_service.upcoming(ctx.db, 7)],
         "notifications_configured": notification_service.configured(),
         "archived_plants": stats["archivedPlants"],
@@ -504,7 +518,11 @@ def get_overview(ctx: ToolContext, args: dict) -> dict:
                 "location": log.city_name,
                 "condition": log.weather_condition,
                 "rainfall_mm": log.rainfall_mm,
+                "snowfall_cm": log.snowfall_cm,
                 "temperature_c": log.temperature,
+                "next_24h_min_c": log.forecast_min_c,
+                "next_24h_max_c": log.forecast_max_c,
+                "warnings": [kind for kind, _ in notification_service.weather_warnings(log)],
                 "plants_auto_watered": log.auto_watered_count,
             }
     return overview
@@ -521,7 +539,7 @@ def get_recent_activity(ctx: ToolContext, args: dict) -> dict:
     events = []
     sources = [
         (PlantWatering, PlantWatering.watered_at, "watering",
-         lambda r: "auto (rain)" if r.user_id is None and r.rainfall_mm is not None else None),
+         lambda r: _watering_source(r) or (f"amount: {r.amount}" if r.amount else None)),
         (PlantFertilizing, PlantFertilizing.fertilized_at, "fertilizing", lambda r: None),
         (PlantNote, PlantNote.created_at, "note", lambda r: r.note_text[:500]),
         (PlantCareAdvice, PlantCareAdvice.generated_at, "care_advice", lambda r: r.advice_text[:200]),
@@ -707,6 +725,7 @@ def get_watering_plan(ctx: ToolContext, args: dict) -> dict:
             "days_until_due": days_until,
             "overdue": days_until < 0,
             "watering_interval_days": plant.watering_interval_days,
+            "watering_amount": plant.watering_amount,
             "last_watered": _iso(last_watered.get(plant.id)),
             "rain_counts": bool(plant.is_outdoor and plant.reaches_rain),
             **({"room": (room.name if (room := plans.room_of(plant)) else None)} if plans else {}),
@@ -755,10 +774,14 @@ def get_species_info(ctx: ToolContext, args: dict) -> dict:
 def water_plants(ctx: ToolContext, args: dict) -> dict:
     plants = _get_plants(ctx.db, _arg_ids(args, "plant_ids"))
     when = _arg_when(args, "watered_at")
+    amount = _arg_choice(args, "amount", WATERING_AMOUNTS)
+    watered = []
     for plant in plants:
-        ctx.db.add(PlantWatering(plant_id=plant.id, watered_at=when, user_id=_user_id(ctx)))
+        given = amount or plant.watering_amount  # left out: each plant's usual amount
+        ctx.db.add(PlantWatering(plant_id=plant.id, watered_at=when, user_id=_user_id(ctx), amount=given))
+        watered.append({"id": plant.id, "name": plant.name, "amount": given})
     ctx.db.commit()
-    return {"watered": [{"id": p.id, "name": p.name} for p in plants], "at": _iso(when)}
+    return {"watered": watered, "at": _iso(when)}
 
 
 def fertilize_plants(ctx: ToolContext, args: dict) -> dict:
@@ -835,6 +858,7 @@ def create_plant(ctx: ToolContext, args: dict) -> dict:
         is_outdoor=bool(_arg_bool(args, "outdoor", False)),
         reaches_rain=bool(_arg_bool(args, "reaches_rain", False)),
         watering_interval_days=_arg_interval(args),
+        watering_amount=_arg_choice(args, "watering_amount", WATERING_AMOUNTS),
     )
     tag_names = _arg_tags(args, "tags")
     if tag_names:
@@ -860,6 +884,9 @@ def update_plant(ctx: ToolContext, args: dict) -> dict:
     if "watering_interval_days" in args:
         plant.watering_interval_days = _arg_interval(args)
         changed.append("watering_interval_days")
+    if "watering_amount" in args:
+        plant.watering_amount = _arg_choice(args, "watering_amount", WATERING_AMOUNTS)
+        changed.append("watering_amount")
     if not changed:
         raise ToolError("Pass at least one field to change.")
     ctx.db.commit()
@@ -894,12 +921,18 @@ def set_plant_archived(ctx: ToolContext, args: dict) -> dict:
 _PLANT_ID = {"type": "integer", "description": "Plant id (from list_plants)"}
 _WHEN = ("Optional ISO 8601 date/time. Without an offset it is read in the collection's timezone. "
          "Defaults to now.")
+_AMOUNT_HELP = ("How much water per watering: little (a small sip, soil stays barely moist: succulents, "
+                "cacti), moderate (until the top soil is moist) or plenty (soak until water runs out of "
+                "the pot)")
+_WATERING_AMOUNT = {"type": ["string", "null"], "enum": [*WATERING_AMOUNTS, None],
+                    "description": f"The plant's usual amount. {_AMOUNT_HELP}. null: not set."}
 
 TOOLS: list[Tool] = [
     Tool(
         "list_plants", "List plants",
-        "List the plants in the collection with tags, outdoor flags, watering schedule (needs_water) and "
-        "when each was last watered and fertilized. Archived plants are hidden unless include_archived is true.",
+        "List the plants in the collection with tags, outdoor flags, watering schedule (needs_water), usual "
+        "watering amount and when each was last watered and fertilized. Archived plants are hidden unless "
+        "include_archived is true.",
         list_plants,
         properties={
             "query": {"type": "string", "description": "Filter by name or species (substring)"},
@@ -915,8 +948,9 @@ TOOLS: list[Tool] = [
     ),
     Tool(
         "get_plant", "Get plant details",
-        "Full details for one plant: description, tags, recent waterings/fertilizings/notes, upcoming "
-        "reminders, latest care advice and photo ids. 'room' is the room it stands in on a floor plan, with "
+        "Full details for one plant: description, tags, usual watering amount, recent waterings (manual ones "
+        "with the amount given, automatic ones with the rain or snow that counted), fertilizings and notes, "
+        "upcoming reminders, latest care advice and photo ids. 'room' is the room it stands in on a floor plan, with "
         "what is known there (light, temperature, humidity, how often windows are opened); take it into "
         "account for care advice.",
         get_plant,
@@ -941,9 +975,10 @@ TOOLS: list[Tool] = [
     Tool("list_tags", "List tags", "List all tags with the number of active plants using each.", list_tags),
     Tool(
         "get_overview", "Collection overview",
-        "Collection statistics, the plants that need water now, reminders of the next 7 days, the plants "
-        "that have gone longest without water, and the latest weather check used for automatic rain "
-        "watering.",
+        "Collection statistics, the plants that need water now (with their usual amount), reminders of the "
+        "next 7 days, the plants that have gone longest without water, and the latest weather check: rain "
+        "and snow (both water outdoor plants that reach rain), the temperature range of the next 24 hours "
+        "and its warnings (frost at 0 °C or below, heat from 30 °C).",
         get_overview,
     ),
     Tool(
@@ -971,7 +1006,7 @@ TOOLS: list[Tool] = [
     Tool(
         "get_watering_plan", "Watering plan",
         "Which plants with a watering schedule are due in the next N days, overdue ones first, with the "
-        "date each is due. Plants without a schedule are only counted.",
+        "date each is due and how much each usually gets. Plants without a schedule are only counted.",
         get_watering_plan,
         properties={
             "days": {"type": "integer", "minimum": 1, "maximum": 60, "default": 7},
@@ -1003,11 +1038,14 @@ TOOLS: list[Tool] = [
     ),
     Tool(
         "water_plants", "Log watering",
-        "Record that one or more plants were watered. All ids must exist or nothing is recorded.",
+        "Record that one or more plants were watered. All ids must exist or nothing is recorded. Without "
+        "amount each plant is recorded with its usual amount.",
         water_plants,
         properties={
             "plant_ids": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 200},
             "watered_at": {"type": "string", "description": _WHEN},
+            "amount": {"type": "string", "enum": list(WATERING_AMOUNTS),
+                       "description": f"{_AMOUNT_HELP}. Only when the owner says how much they gave."},
         },
         required=["plant_ids"],
         write=True,
@@ -1078,6 +1116,7 @@ TOOLS: list[Tool] = [
                              "description": "Outdoor plants only: rain counts as watering"},
             "watering_interval_days": {"type": ["integer", "null"], "minimum": 1, "maximum": 365,
                                        "description": "Water every N days; null for no schedule"},
+            "watering_amount": _WATERING_AMOUNT,
             "tags": {"type": "array", "items": {"type": "string"}},
         },
         required=["name"],
@@ -1085,8 +1124,8 @@ TOOLS: list[Tool] = [
     ),
     Tool(
         "update_plant", "Update plant",
-        "Change a plant's name, species, description, outdoor/rain flags or watering schedule. Only passed "
-        "fields change.",
+        "Change a plant's name, species, description, outdoor/rain flags, watering schedule or usual "
+        "watering amount. Only passed fields change.",
         update_plant,
         properties={
             "plant_id": _PLANT_ID,
@@ -1097,6 +1136,7 @@ TOOLS: list[Tool] = [
             "reaches_rain": {"type": "boolean"},
             "watering_interval_days": {"type": ["integer", "null"], "minimum": 1, "maximum": 365,
                                        "description": "Water every N days; null for no schedule"},
+            "watering_amount": _WATERING_AMOUNT,
         },
         required=["plant_id"],
         write=True,

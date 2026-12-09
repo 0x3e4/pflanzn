@@ -38,17 +38,34 @@ with any tag, so `#office` + `#needs_water` shows the office plants that are due
 *Water shown plants* waters exactly those, at the time you pick.
 
 Plants without an interval never count as due. When you generate a plant's description with AI, it
-also fills in a watering interval, as long as the plant doesn't have one yet (see
+also fills in a watering interval and an amount, as long as the plant doesn't have them yet (see
 [Identification & AI](ai.md#species-descriptions)).
+
+### How much water
+
+Not every plant wants the same: a cactus gets a sip, a fern a soak. The **Amount** field under the
+interval says how much a plant usually gets each time:
+
+| Amount | Meaning |
+| --- | --- |
+| A little | A small sip, the soil stays barely moist (succulents, cacti). |
+| Moderate | Until the top soil is moist. |
+| Plenty | Soak it until water runs out of the pot. |
+
+The home page shows the amount next to every plant that is due ("plenty of water"), and so does the
+daily [notification](../notifications.md). Every watering you log keeps the amount it was given:
+*Water now* records the plant's usual amount, and *Watered earlier or a different amount?* lets you
+pick another one for this time. The feed then reads "Plant was watered a little".
 
 ## Logging care
 
 On a plant's page:
 
-- **Water now** logs a watering for this moment. *Watered earlier? Set the time* logs one in the past.
-- The **watering schedule** field ("Water every N days") sets or clears the interval.
+- **Water now** logs a watering for this moment, with the plant's usual amount. *Watered earlier or
+  a different amount?* logs one in the past, or with another [amount](#how-much-water).
+- The **watering schedule** fields set or clear the interval ("Water every N days") and the amount.
 - **Environment**: *Outdoor plant*, *Reaches rain* and the *Weather zone* decide whether
-  [rain counts as watering](#rain-counts-as-watering).
+  [rain and snow count as watering](#rain-counts-as-watering).
 - **Fertilize** logs fertilizing.
 - **Add photo** adds a photo to the plant's photo timeline. JPG, PNG, WebP and HEIC are accepted;
   every upload is stored in three sizes.
@@ -115,6 +132,15 @@ than your threshold (`WEATHER_RAINFALL_THRESHOLD_MM`). The watering shows up in 
 "watered due to rain". This needs `WEATHER_ENABLED=true` and a weather zone: create one with its
 coordinates under Manage → Weather, then pick it in the plant's *Weather zone* field. See
 [Configuration](../configuration.md#weather).
+
+**Snow counts too**: it melts into the soil. The threshold applies to all precipitation in mm of
+water, and 7 cm of snow make about 10 mm. Such a watering reads "watered due to snow (3 cm)", and
+Manage → Weather lists rain and snow apart.
+
+Each weather check also looks at the **next 24 hours**: Manage → Weather shows the lowest and highest
+temperature ahead and marks *frost* (0 °C or below) and *heat* (from 30 °C). With
+[notifications](../notifications.md) set up, every weather zone with outdoor plants gets a warning
+naming them, once a day and never at night.
 
 ## Statistics
 
