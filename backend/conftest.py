@@ -1,7 +1,31 @@
+import os
 from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
+
+# Settings() refuses to load without these, so a bare `poetry run pytest` would stop at
+# collection. Empty values keep every optional provider switched off; real env wins.
+for _name in (
+    "ADMIN_USER", "ADMIN_EMAIL", "ADMIN_PASSWORD",
+    "OIDC_PROVIDER_URL", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET",
+    "PLANTNET_API_KEY", "HUGGINGFACE_API_KEY", "HUGGINGFACE_MODEL_NAME",
+    "MISTRALAI_API_KEY", "MISTRALAI_API_URL", "MISTRALAI_MODEL_NAME",
+    "OPENAI_API_KEY", "CLAUDE_API_KEY", "OLLAMA_URL", "OLLAMA_MODEL_NAME",
+):
+    os.environ.setdefault(_name, "")
+os.environ.setdefault("SECRET_KEY", "test-secret-key-not-for-production")
+os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
+# /api/locations is only mounted with this on, and its tests call it.
+os.environ.setdefault("ENABLE_LOCATIONS", "true")
+
+
+@pytest.fixture(autouse=True)
+def _no_audit_database():
+    """record_audit opens its own session; without a database each write waits ~4 s for
+    the refused connection. Tests that check the audit row patch SessionLocal themselves."""
+    with patch("app.core.audit.SessionLocal"):
+        yield
 
 
 @pytest.fixture
