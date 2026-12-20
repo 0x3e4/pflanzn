@@ -10,6 +10,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.api.routes import (
     audit,
     auth,
+    export,
     floor_plans,
     identification,
     locations,
@@ -131,6 +132,7 @@ app.include_router(weather.router, prefix="/api/weather", tags=["Weather"])
 app.include_router(floor_plans.router, prefix="/api/floor-plans", tags=["Floor plans"])
 app.include_router(settings_route.router, prefix="/api/settings", tags=["Settings"])
 app.include_router(notifications.router, prefix="/api/notifications", tags=["Notifications"])
+app.include_router(export.router, prefix="/api/export", tags=["Export"])
 # MCP for external AI clients, authorized through Pflanzn's own OAuth server. Both
 # answer 404 unless MCP_ENABLED (and AI_ENABLED); OAuth also needs AUTH_MODE != no.
 app.include_router(mcp.router, prefix="/mcp", tags=["MCP"])

@@ -28,6 +28,7 @@ and `support`.
 | **Map** | Every location on one map (with `ENABLE_LOCATIONS=true`). |
 | **Identification** | Past Pl@ntNet identifications with their photos and results, by day; delete the ones you don't need. |
 | **Waterings** | The [winter months](#winter-months) of the schedules, and the newest waterings, by hand and by rain, with batch delete, for cleaning up mistakes. |
+| **Export** | The whole collection as one ZIP file, photos included if you like. See [Export](#export). |
 
 ### Winter months
 
@@ -36,6 +37,25 @@ February by default, both included). In them plants with a
 [winter interval](guide/plants.md#winter-interval) are watered on it, and
 [fertilizing schedules](guide/plants.md#fertilizing-schedule) pause unless a plant is set to keep
 going. South of the equator, pick June to August. The setting applies to the whole instance.
+
+### Export
+
+**Export** downloads everything as one ZIP file:
+
+| File | What's in it |
+| --- | --- |
+| `plants.json` | Every plant with its schedules, toxicity, tags, waterings, fertilizing, care events, notes, care advice and the names of its photo files. |
+| `plants.csv` | One row per plant, for a spreadsheet. |
+| `waterings.csv`, `fertilizings.csv` | Every watering (by hand or by rain and snow, with the amount) and every fertilizing. |
+| `care_events.csv`, `notes.csv` | Repotting, pruning, pests, treatments and propagation; notes and reminders. |
+| `photos/` | With *Include photos*: every photo in its largest stored size, a folder per plant. |
+
+Times in the export are UTC. Each export is a line in the [audit log](access.md#audit-log). It is
+meant for reading and taking your data elsewhere, not for restoring Pflanzn: for that, back up the
+database (`docker compose exec mariadb mariadb-dump -u root -p plants_db > pflanzn.sql`) and the
+uploads folder (`backend/app/uploads` in the compose example). With a lot of photos the ZIP takes a
+while to build before the download starts; behind your own reverse proxy, allow a long enough read
+timeout for `/api/export`.
 
 ## Settings
 

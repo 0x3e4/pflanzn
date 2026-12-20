@@ -26,6 +26,7 @@ import { User } from "../types/User";
 import Skeleton from "react-loading-skeleton";
 import "react-loading-skeleton/dist/skeleton.css";
 import CustomizePanel from "../components/CustomizePanel";
+import ExportPanel from "../components/ExportPanel";
 
 type ManageSection =
     | "profile"
@@ -38,6 +39,7 @@ type ManageSection =
     | "map"
     | "tags"
     | "waterings"
+    | "export"
     | "customize"
     | "weather"
     | "integrations"
@@ -52,6 +54,7 @@ const LINKABLE_SECTIONS: ManageSection[] = [
     "floorplans",
     "weather",
     "integrations",
+    "export",
     "mcp",
     "customize",
     "support",
@@ -278,6 +281,13 @@ const Manage: React.FC = () => {
                             >
                                 Waterings
                             </li>
+
+                            <li
+                                className={`sidebar-subsection ${activeSection === "export" ? "active" : ""}`}
+                                onClick={() => setActiveSection("export")}
+                            >
+                                Export
+                            </li>
                         </>
                     )}
 
@@ -427,6 +437,8 @@ const Manage: React.FC = () => {
                 {activeSection === "tags" && (authMode === "no" || user?.role === "admin") && <TagsPanel />}
 
                 {activeSection === "waterings" && (authMode === "no" || user?.role === "admin") && <WateringsPanel />}
+
+                {activeSection === "export" && (authMode === "no" || user?.role === "admin") && <ExportPanel />}
 
                 {activeSection === "share" && showShare && user?.role === "admin" && <SharePanel />}
 
