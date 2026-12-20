@@ -241,6 +241,27 @@
     color: var(--text-on-fill);
 }
 
+/* #needs_fertilizer in the fertilizer green, #toxic in the due red. */
+.hashtag.hashtag-needs-fertilizer {
+    border: 1px solid var(--button-primary-bg);
+}
+
+.hashtag.hashtag-needs-fertilizer:hover,
+.hashtag.hashtag-needs-fertilizer.active {
+    background-color: var(--button-primary-bg);
+    color: var(--button-primary-ink);
+}
+
+.hashtag.hashtag-toxic {
+    border: 1px solid var(--status-due-bg);
+}
+
+.hashtag.hashtag-toxic:hover,
+.hashtag.hashtag-toxic.active {
+    background-color: var(--status-due-bg);
+    color: var(--status-due-ink);
+}
+
 .hashtag-count {
     margin-left: 4px;
     font-weight: 400;
@@ -264,4 +285,24 @@
     .list-row-actions {
         gap: 4px;
     }
+}
+
+/* Fertilizer due: the deep green of the primary button, so it never reads as a watering status. */
+.watering-badge--fertilize {
+    background-color: var(--button-primary-bg);
+    color: var(--button-primary-ink);
+}
+
+/* Known to be toxic: an outline in the "due" red, quieter than a filled badge. */
+.toxicity-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--status-due-text);
+    color: var(--status-due-text);
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
 }

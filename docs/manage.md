@@ -27,7 +27,15 @@ and `support`.
 | **Tags** | Create, rename and delete tags, and see or change which plants have a tag. |
 | **Map** | Every location on one map (with `ENABLE_LOCATIONS=true`). |
 | **Identification** | Past Pl@ntNet identifications with their photos and results, by day; delete the ones you don't need. |
-| **Waterings** | The newest waterings, by hand and by rain, with batch delete, for cleaning up mistakes. |
+| **Waterings** | The [winter months](#winter-months) of the schedules, and the newest waterings, by hand and by rain, with batch delete, for cleaning up mistakes. |
+
+### Winter months
+
+At the top of **Waterings**, *Winter months* sets which months count as winter (November to
+February by default, both included). In them plants with a
+[winter interval](guide/plants.md#winter-interval) are watered on it, and
+[fertilizing schedules](guide/plants.md#fertilizing-schedule) pause unless a plant is set to keep
+going. South of the equator, pick June to August. The setting applies to the whole instance.
 
 ## Settings
 

@@ -814,3 +814,106 @@
 .home-reminders li.is-sent .home-reminder-text {
     opacity: 0.75;
 }
+
+/* "Soil still moist? Ask tomorrow" next to Water: quiet, so Water stays the obvious tap. */
+.home-due-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.home-due-later {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    background: transparent;
+    color: var(--muted-text-color);
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.home-due-later:hover:not(:disabled) {
+    color: var(--text-color);
+    background: var(--secondary-background-color);
+}
+
+.home-when-snoozed {
+    margin-left: 6px;
+    color: var(--muted-text-color);
+    font-size: 0.8rem;
+}
+
+/* Fertilizer due: under the watering list, same rows, green instead of blue. */
+.home-fertilize {
+    margin-top: 24px;
+}
+
+.home-fertilize h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 12px;
+    font-size: 1.15rem;
+    font-weight: 600;
+}
+
+.home-fertilize-row {
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+
+.home-fertilize-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: 10px;
+    border: none;
+    background: var(--button-primary-bg);
+    color: var(--button-primary-ink);
+    font-size: 0.9rem;
+    font-weight: 600;
+    flex-shrink: 0;
+}
+
+.home-fertilize-btn:hover:not(:disabled) {
+    background: var(--button-primary-hover);
+}
+
+@media (max-width: 600px) {
+    .home-due-actions {
+        grid-area: water;
+        align-self: center;
+    }
+
+    /* On a phone the later button is the clock alone, a full 44 px target. */
+    .home-due-later {
+        min-height: 44px;
+        min-width: 44px;
+        justify-content: center;
+        padding: 0;
+    }
+
+    .home-due-later-text {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+    }
+
+    .home-fertilize-row {
+        display: flex;
+    }
+
+    .home-fertilize-btn {
+        min-height: 44px;
+    }
+}

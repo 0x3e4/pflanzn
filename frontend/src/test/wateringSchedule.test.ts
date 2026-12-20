@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatWateringDue, getWateringStatus, wateringBadgeVariant } from "../services/wateringSchedule";
+import {
+    formatWateringDue,
+    getFertilizingStatus,
+    getWateringStatus,
+    isWinter,
+    wateringBadgeVariant,
+    winterLabel,
+} from "../services/wateringSchedule";
 import { getViewPreferences } from "../config/viewPreferences";
 
 const TZ = "Europe/Vienna";
@@ -15,7 +22,7 @@ describe("getWateringStatus", () => {
     });
 
     it("treats a never-watered plant as due today", () => {
-        expect(getWateringStatus(plant(3, null), TZ, NOW)).toEqual({
+        expect(getWateringStatus(plant(3, null), TZ, NOW)).toMatchObject({
             intervalDays: 3,
             daysUntilDue: 0,
             needsWater: true,
@@ -72,5 +79,70 @@ describe("view preferences", () => {
         expect(prefs.plants.needsWaterOnly).toBe(false);
         expect(prefs.locations.viewMode).toBe("list");
         localStorage.removeItem("pflanzn_view_preferences");
+    });
+});
+
+describe("seasons, snooze and fertilizing", () => {
+    // API JSON: dates arrive as strings.
+    const asPlant = (p: object) => p as unknown as Parameters<typeof getWateringStatus>[0];
+    const asFertPlant = (p: object) => p as unknown as Parameters<typeof getFertilizingStatus>[0];
+    const tz = "Europe/Vienna";
+    const winterNoon = Date.parse("2026-12-10T12:00:00Z");
+    const summerNoon = Date.parse("2026-06-10T12:00:00Z");
+
+    it("knows winter across the new year", () => {
+        expect(isWinter(12, [11, 2])).toBe(true);
+        expect(isWinter(1, [11, 2])).toBe(true);
+        expect(isWinter(3, [11, 2])).toBe(false);
+        expect(isWinter(7, [6, 8])).toBe(true);
+        expect(winterLabel([11, 2])).toBe("Nov–Feb");
+    });
+
+    it("uses the winter interval in winter only", () => {
+        const p = {
+            watering_interval_days: 7,
+            winter_watering_interval_days: 14,
+            last_watered: "2026-12-01T10:00:00Z",
+        };
+        expect(getWateringStatus(asPlant(p), tz, winterNoon)).toMatchObject({
+            intervalDays: 14,
+            daysUntilDue: 5,
+            winter: true,
+        });
+        const summer = { ...p, last_watered: "2026-06-01T10:00:00Z" };
+        expect(getWateringStatus(asPlant(summer), tz, summerNoon)).toMatchObject({ intervalDays: 7, needsWater: true });
+    });
+
+    it("postpones a due plant while snoozed", () => {
+        const p = {
+            watering_interval_days: 3,
+            last_watered: "2026-06-01T10:00:00Z",
+            watering_snoozed_until: "2026-06-11",
+        };
+        expect(getWateringStatus(asPlant(p), tz, summerNoon)).toMatchObject({
+            daysUntilDue: 1,
+            needsWater: false,
+            snoozed: true,
+        });
+        const expired = { ...p, watering_snoozed_until: "2026-06-10" };
+        expect(getWateringStatus(asPlant(expired), tz, summerNoon)).toMatchObject({ needsWater: true, snoozed: false });
+    });
+
+    it("pauses fertilizing in winter unless asked not to", () => {
+        const p = { fertilizing_interval_days: 14, last_fertilized: "2026-11-01T10:00:00Z" };
+        expect(getFertilizingStatus(asFertPlant(p), tz, winterNoon)).toMatchObject({
+            pausedForWinter: true,
+            needsFertilizer: false,
+        });
+        expect(getFertilizingStatus(asFertPlant({ ...p, fertilize_in_winter: true }), tz, winterNoon)).toMatchObject({
+            needsFertilizer: true,
+            daysUntilDue: -25,
+        });
+        expect(
+            getFertilizingStatus(asFertPlant({ fertilizing_interval_days: 30, last_fertilized: null }), tz, summerNoon),
+        ).toMatchObject({
+            needsFertilizer: true,
+        });
+        expect(getFertilizingStatus(asFertPlant({ last_fertilized: null }), tz, summerNoon)).toBeNull();
     });
 });

@@ -7,7 +7,7 @@ anything. Times are returned in the instance timezone (TZ) as ISO 8601.
 import base64
 import os
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Optional
 from zoneinfo import ZoneInfo
 
@@ -30,6 +30,7 @@ from app.models import (
     WeatherLog,
     plant_tag_association,
 )
+from app.services import care_schedule
 from app.services import floor_plan_rooms as rooms_service
 from app.services import notifications as notification_service
 from app.services import reminders as reminder_service
@@ -105,21 +106,8 @@ def _days_since(dt: Optional[datetime]) -> Optional[int]:
     return (utcnow() - dt).days if dt else None
 
 
-def _watering_due(interval_days: Optional[int], last_watered: Optional[datetime],
-                  today: Optional[date] = None) -> tuple[Optional[int], bool]:
-    """(days until the next watering is due, needs water now) in local calendar days.
-
-    Plants without an interval are never due. A plant with an interval that was
-    never watered is due today.
-    """
-    if not interval_days:
-        return None, False
-    if not last_watered:
-        return 0, True
-    today = today or datetime.now(LOCAL_TZ).date()
-    watered_on = last_watered.replace(tzinfo=timezone.utc).astimezone(LOCAL_TZ).date()
-    days_until = interval_days - (today - watered_on).days
-    return days_until, days_until <= 0
+# Kept under its old name for the callers and tests that use it.
+_watering_due = care_schedule.watering_due_days
 
 
 def _plant_url(plant_id: int) -> Optional[str]:
@@ -163,11 +151,11 @@ def _arg_bool(args: dict, name: str, default: Optional[bool] = None) -> Optional
     return value
 
 
-def _arg_interval(args: dict) -> Optional[int]:
-    """Optional watering interval in days; null/absent means no schedule."""
-    if args.get("watering_interval_days") is None:
+def _arg_interval(args: dict, name: str = "watering_interval_days") -> Optional[int]:
+    """Optional interval in days; null/absent means no schedule."""
+    if args.get(name) is None:
         return None
-    return _arg_int(args, "watering_interval_days", maximum=365)
+    return _arg_int(args, name, maximum=365)
 
 
 def _arg_ids(args: dict, name: str) -> list[int]:
@@ -289,10 +277,34 @@ def _room_detail(room: Optional[FloorPlanRoom]) -> Optional[dict]:
     return {"id": room.id, "name": room.name, **rooms_service.room_conditions(room)} if room else None
 
 
+def _schedule_fields(plant: Plant, watered: Optional[datetime], fertilized: Optional[datetime],
+                     season: care_schedule.Season) -> dict:
+    """The watering and fertilizing schedule of a plant as it stands today."""
+    days_until_due, needs_water = care_schedule.plant_watering_due(plant, watered, season)
+    fert_days, needs_fertilizer, fert_paused = care_schedule.plant_fertilizing_due(plant, fertilized, season)
+    snoozed = plant.watering_snoozed_until
+    return {
+        "watering_interval_days": plant.watering_interval_days,
+        "winter_watering_interval_days": plant.winter_watering_interval_days,
+        "watering_interval_now": care_schedule.watering_interval(plant, season.winter),
+        "season": "winter" if season.winter else "growing season",
+        "watering_amount": plant.watering_amount,
+        "days_until_watering_due": days_until_due,
+        "needs_water": needs_water,
+        "watering_postponed_until": snoozed.isoformat() if snoozed and snoozed > season.today else None,
+        "fertilizing_interval_days": plant.fertilizing_interval_days,
+        "fertilize_in_winter": bool(plant.fertilize_in_winter),
+        "days_until_fertilizing_due": fert_days,
+        "needs_fertilizer": needs_fertilizer,
+        "fertilizing_paused_for_winter": fert_paused,
+    }
+
+
 def _plant_summary(plant: Plant, last_watered: dict, last_fertilized: dict,
-                   plans: Optional[rooms_service.PlanIndex] = None) -> dict:
+                   plans: Optional[rooms_service.PlanIndex] = None,
+                   season: Optional[care_schedule.Season] = None) -> dict:
     watered = last_watered.get(plant.id)
-    days_until_due, needs_water = _watering_due(plant.watering_interval_days, watered)
+    season = season or care_schedule.Season.now()
     return {
         "id": plant.id,
         "name": plant.name,
@@ -303,10 +315,7 @@ def _plant_summary(plant: Plant, last_watered: dict, last_fertilized: dict,
         "reaches_rain": bool(plant.reaches_rain),
         "last_watered": _iso(watered),
         "days_since_watered": _days_since(watered),
-        "watering_interval_days": plant.watering_interval_days,
-        "watering_amount": plant.watering_amount,
-        "days_until_watering_due": days_until_due,
-        "needs_water": needs_water,
+        **_schedule_fields(plant, watered, last_fertilized.get(plant.id), season),
         "last_fertilized": _iso(last_fertilized.get(plant.id)),
         **(_plan_fields(plant, plans) if plans else {}),
     }
@@ -334,6 +343,7 @@ def list_plants(ctx: ToolContext, args: dict) -> dict:
     include_archived = _arg_bool(args, "include_archived", False)
     outdoor = _arg_bool(args, "outdoor")
     needs_water = _arg_bool(args, "needs_water")
+    needs_fertilizer = _arg_bool(args, "needs_fertilizer")
     room = _arg_str(args, "room", max_length=60)
     plans = _plan_index(ctx.db)
     if room and plans is None:
@@ -353,9 +363,12 @@ def list_plants(ctx: ToolContext, args: dict) -> dict:
     plants = q.order_by(Plant.name).all()
     last_watered = _last_dates(ctx.db, PlantWatering.watered_at, PlantWatering.plant_id)
     last_fertilized = _last_dates(ctx.db, PlantFertilizing.fertilized_at, PlantFertilizing.plant_id)
-    summaries = [_plant_summary(p, last_watered, last_fertilized, plans) for p in plants]
+    season = care_schedule.Season.now(ctx.db)
+    summaries = [_plant_summary(p, last_watered, last_fertilized, plans, season) for p in plants]
     if needs_water is not None:
         summaries = [p for p in summaries if p["needs_water"] == needs_water]
+    if needs_fertilizer is not None:
+        summaries = [p for p in summaries if p["needs_fertilizer"] == needs_fertilizer]
     if room:
         summaries = [p for p in summaries if (p.get("room") or "").casefold() == room.casefold()]
     return {
@@ -392,8 +405,10 @@ def get_plant(ctx: ToolContext, args: dict) -> dict:
         "outdoor": bool(plant.is_outdoor),
         "reaches_rain": bool(plant.reaches_rain),
         **_plant_spot(plant, _plan_index(db)),
-        "watering_interval_days": plant.watering_interval_days,
-        "watering_amount": plant.watering_amount,
+        **_schedule_fields(plant,
+                           _last_dates(db, PlantWatering.watered_at, PlantWatering.plant_id).get(plant.id),
+                           _last_dates(db, PlantFertilizing.fertilized_at, PlantFertilizing.plant_id).get(plant.id),
+                           care_schedule.Season.now(db)),
         "weather_zone": plant.weather_config.city_name if plant.weather_config else None,
         "url": _plant_url(plant.id),
         "timezone": settings.TZ,
@@ -492,22 +507,25 @@ def get_overview(ctx: ToolContext, args: dict) -> dict:
         key=lambda p: last_watered.get(p.id) or datetime.min,
     )[:10]
 
-    due_now = [
-        summary for summary in (_plant_summary(p, last_watered, last_fertilized) for p in plants)
-        if summary["needs_water"]
-    ]
+    season = care_schedule.Season.now(ctx.db)
+    summaries = [_plant_summary(p, last_watered, last_fertilized, season=season) for p in plants]
+    due_now = [summary for summary in summaries if summary["needs_water"]]
     overview = {
         "active_plants": stats["totalPlants"],
         "needs_water_now": [
             {"id": p["id"], "name": p["name"], "watering_amount": p["watering_amount"]} for p in due_now
         ],
+        "needs_fertilizer_now": [{"id": p["id"], "name": p["name"]} for p in summaries if p["needs_fertilizer"]],
+        "season": "winter" if season.winter else "growing season",
         "reminders_next_7_days": [_reminder(n) for n in reminder_service.upcoming(ctx.db, 7)],
         "notifications_configured": notification_service.configured(),
         "archived_plants": stats["archivedPlants"],
         "total_waterings": stats["totalWaterings"],
         "total_images": stats["totalImages"],
         "top_species": stats["topSpecies"],
-        "longest_since_watered": [_plant_summary(p, last_watered, last_fertilized) for p in longest_dry],
+        "longest_since_watered": [
+            _plant_summary(p, last_watered, last_fertilized, season=season) for p in longest_dry
+        ],
         "timezone": settings.TZ,
     }
     if settings.WEATHER_ENABLED:
@@ -595,8 +613,9 @@ def list_rooms(ctx: ToolContext, args: dict) -> dict:
 
     by_room: dict[int, list[dict]] = {}
     outside: dict[int, list[dict]] = {}
+    season = care_schedule.Season.now(ctx.db)
     for plant in placed:
-        _, needs_water = _watering_due(plant.watering_interval_days, last_watered.get(plant.id))
+        _, needs_water = care_schedule.plant_watering_due(plant, last_watered.get(plant.id), season)
         entry = {"id": plant.id, "name": plant.name, "species": plant.species, "needs_water": needs_water}
         room = plans.room_of(plant)
         if room:
@@ -704,18 +723,20 @@ def get_watering_plan(ctx: ToolContext, args: dict) -> dict:
     """When each scheduled plant is due in the next N days (overdue ones first)."""
     days = _arg_int(args, "days", 7, maximum=60)
     include_rain = _arg_bool(args, "include_rain_watered", True)
-    today = datetime.now(LOCAL_TZ).date()
+    season = care_schedule.Season.now(ctx.db)
+    today = season.today
     last_watered = _last_dates(ctx.db, PlantWatering.watered_at, PlantWatering.plant_id)
-    plants = (ctx.db.query(Plant)
-              .filter(or_(Plant.is_archived == False, Plant.is_archived.is_(None)),  # noqa: E712
-                      Plant.watering_interval_days.isnot(None))
+    last_fertilized = _last_dates(ctx.db, PlantFertilizing.fertilized_at, PlantFertilizing.plant_id)
+    active = (ctx.db.query(Plant)
+              .filter(or_(Plant.is_archived == False, Plant.is_archived.is_(None)))  # noqa: E712
               .order_by(Plant.name).all())
+    plants = [p for p in active if p.watering_interval_days]
     plans = _plan_index(ctx.db)
     plan = []
     for plant in plants:
         if not include_rain and plant.is_outdoor and plant.reaches_rain:
             continue
-        days_until, _ = _watering_due(plant.watering_interval_days, last_watered.get(plant.id), today)
+        days_until, _ = care_schedule.plant_watering_due(plant, last_watered.get(plant.id), season)
         if days_until is None or days_until > days:
             continue
         plan.append({
@@ -724,13 +745,27 @@ def get_watering_plan(ctx: ToolContext, args: dict) -> dict:
             "due_on": (today + timedelta(days=days_until)).isoformat(),
             "days_until_due": days_until,
             "overdue": days_until < 0,
-            "watering_interval_days": plant.watering_interval_days,
+            "watering_interval_days": care_schedule.watering_interval(plant, season.winter),
             "watering_amount": plant.watering_amount,
             "last_watered": _iso(last_watered.get(plant.id)),
             "rain_counts": bool(plant.is_outdoor and plant.reaches_rain),
             **({"room": (room.name if (room := plans.room_of(plant)) else None)} if plans else {}),
         })
     plan.sort(key=lambda item: (item["days_until_due"], item["plant"].lower()))
+    fertilizing = []
+    for plant in active:
+        fert_days, _, _ = care_schedule.plant_fertilizing_due(plant, last_fertilized.get(plant.id), season)
+        if fert_days is None or fert_days > days:
+            continue
+        fertilizing.append({
+            "plant_id": plant.id,
+            "plant": plant.name,
+            "due_on": (today + timedelta(days=fert_days)).isoformat(),
+            "days_until_due": fert_days,
+            "fertilizing_interval_days": plant.fertilizing_interval_days,
+            "last_fertilized": _iso(last_fertilized.get(plant.id)),
+        })
+    fertilizing.sort(key=lambda item: (item["days_until_due"], item["plant"].lower()))
     unscheduled = (ctx.db.query(func.count(Plant.id))
                    .filter(or_(Plant.is_archived == False, Plant.is_archived.is_(None)),  # noqa: E712
                            Plant.watering_interval_days.is_(None)).scalar())
@@ -738,7 +773,9 @@ def get_watering_plan(ctx: ToolContext, args: dict) -> dict:
         "today": today.isoformat(),
         "days": days,
         "timezone": settings.TZ,
+        "season": "winter" if season.winter else "growing season",
         "plan": plan,
+        "fertilizing_plan": fertilizing,
         "plants_without_schedule": unscheduled,
     }
 
@@ -779,9 +816,24 @@ def water_plants(ctx: ToolContext, args: dict) -> dict:
     for plant in plants:
         given = amount or plant.watering_amount  # left out: each plant's usual amount
         ctx.db.add(PlantWatering(plant_id=plant.id, watered_at=when, user_id=_user_id(ctx), amount=given))
+        plant.watering_snoozed_until = None  # watered: "still moist" is over
         watered.append({"id": plant.id, "name": plant.name, "amount": given})
     ctx.db.commit()
     return {"watered": watered, "at": _iso(when)}
+
+
+def postpone_watering(ctx: ToolContext, args: dict) -> dict:
+    """"Soil still moist": the plants are not due before today + days (0 clears it)."""
+    plants = _get_plants(ctx.db, _arg_ids(args, "plant_ids"))
+    days = _arg_int(args, "days", 1, minimum=0, maximum=14)
+    until = care_schedule.local_today() + timedelta(days=days) if days else None
+    for plant in plants:
+        plant.watering_snoozed_until = until
+    ctx.db.commit()
+    return {
+        "postponed": [{"id": p.id, "name": p.name} for p in plants],
+        "until": until.isoformat() if until else None,
+    }
 
 
 def fertilize_plants(ctx: ToolContext, args: dict) -> dict:
@@ -859,6 +911,9 @@ def create_plant(ctx: ToolContext, args: dict) -> dict:
         reaches_rain=bool(_arg_bool(args, "reaches_rain", False)),
         watering_interval_days=_arg_interval(args),
         watering_amount=_arg_choice(args, "watering_amount", WATERING_AMOUNTS),
+        winter_watering_interval_days=_arg_interval(args, "winter_watering_interval_days"),
+        fertilizing_interval_days=_arg_interval(args, "fertilizing_interval_days"),
+        fertilize_in_winter=_arg_bool(args, "fertilize_in_winter"),
     )
     tag_names = _arg_tags(args, "tags")
     if tag_names:
@@ -887,6 +942,13 @@ def update_plant(ctx: ToolContext, args: dict) -> dict:
     if "watering_amount" in args:
         plant.watering_amount = _arg_choice(args, "watering_amount", WATERING_AMOUNTS)
         changed.append("watering_amount")
+    for key in ("winter_watering_interval_days", "fertilizing_interval_days"):
+        if key in args:
+            setattr(plant, key, _arg_interval(args, key))
+            changed.append(key)
+    if "fertilize_in_winter" in args:
+        plant.fertilize_in_winter = _arg_bool(args, "fertilize_in_winter")
+        changed.append("fertilize_in_winter")
     if not changed:
         raise ToolError("Pass at least one field to change.")
     ctx.db.commit()
@@ -926,13 +988,27 @@ _AMOUNT_HELP = ("How much water per watering: little (a small sip, soil stays ba
                 "the pot)")
 _WATERING_AMOUNT = {"type": ["string", "null"], "enum": [*WATERING_AMOUNTS, None],
                     "description": f"The plant's usual amount. {_AMOUNT_HELP}. null: not set."}
+_SCHEDULE_PROPERTIES = {
+    "winter_watering_interval_days": {
+        "type": ["integer", "null"], "minimum": 1, "maximum": 365,
+        "description": "Water every N days in winter instead (most houseplants need about half as "
+                       "often); null: the same as the rest of the year"},
+    "fertilizing_interval_days": {
+        "type": ["integer", "null"], "minimum": 1, "maximum": 365,
+        "description": "Fertilize every N days; null for no fertilizing schedule"},
+    "fertilize_in_winter": {
+        "type": "boolean",
+        "description": "Keep fertilizing in winter (by default the schedule pauses then)"},
+}
+_SEASON_HELP = ("Winter (the instance's winter months, November to February by default) can have its own "
+                "watering interval, and the fertilizing schedule pauses then unless fertilize_in_winter. ")
 
 TOOLS: list[Tool] = [
     Tool(
         "list_plants", "List plants",
         "List the plants in the collection with tags, outdoor flags, watering schedule (needs_water), usual "
-        "watering amount and when each was last watered and fertilized. Archived plants are hidden unless "
-        "include_archived is true.",
+        "watering amount, fertilizing schedule (needs_fertilizer) and when each was last watered and "
+        "fertilized. " + _SEASON_HELP + "Archived plants are hidden unless include_archived is true.",
         list_plants,
         properties={
             "query": {"type": "string", "description": "Filter by name or species (substring)"},
@@ -941,6 +1017,9 @@ TOOLS: list[Tool] = [
             "needs_water": {"type": "boolean",
                             "description": "Only plants whose watering schedule says they are due (true) or not "
                                            "due (false). Plants without a schedule are never due."},
+            "needs_fertilizer": {"type": "boolean",
+                                 "description": "Only plants whose fertilizing schedule says they are due (true) "
+                                                "or not (false)."},
             "include_archived": {"type": "boolean", "default": False},
             "room": {"type": "string",
                      "description": "Only plants standing in this room on a floor plan (name, any case)"},
@@ -1006,7 +1085,8 @@ TOOLS: list[Tool] = [
     Tool(
         "get_watering_plan", "Watering plan",
         "Which plants with a watering schedule are due in the next N days, overdue ones first, with the "
-        "date each is due and how much each usually gets. Plants without a schedule are only counted.",
+        "date each is due and how much each usually gets, and which are due for fertilizer "
+        "(fertilizing_plan). " + _SEASON_HELP + "Plants without a schedule are only counted.",
         get_watering_plan,
         properties={
             "days": {"type": "integer", "minimum": 1, "maximum": 60, "default": 7},
@@ -1049,6 +1129,19 @@ TOOLS: list[Tool] = [
         },
         required=["plant_ids"],
         write=True,
+    ),
+    Tool(
+        "postpone_watering", "Soil still moist",
+        "The owner checked and the soil is still moist: the plants are not due for water before today + days "
+        "(default 1, 0 clears it). The next watering clears it too. Nothing is logged as a watering.",
+        postpone_watering,
+        properties={
+            "plant_ids": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 200},
+            "days": {"type": "integer", "minimum": 0, "maximum": 14, "default": 1},
+        },
+        required=["plant_ids"],
+        write=True,
+        idempotent=True,
     ),
     Tool(
         "fertilize_plants", "Log fertilizing",
@@ -1117,6 +1210,7 @@ TOOLS: list[Tool] = [
             "watering_interval_days": {"type": ["integer", "null"], "minimum": 1, "maximum": 365,
                                        "description": "Water every N days; null for no schedule"},
             "watering_amount": _WATERING_AMOUNT,
+            **_SCHEDULE_PROPERTIES,
             "tags": {"type": "array", "items": {"type": "string"}},
         },
         required=["name"],
@@ -1124,8 +1218,8 @@ TOOLS: list[Tool] = [
     ),
     Tool(
         "update_plant", "Update plant",
-        "Change a plant's name, species, description, outdoor/rain flags, watering schedule or usual "
-        "watering amount. Only passed fields change.",
+        "Change a plant's name, species, description, outdoor/rain flags, watering schedule (also its winter "
+        "interval), usual watering amount or fertilizing schedule. Only passed fields change.",
         update_plant,
         properties={
             "plant_id": _PLANT_ID,
@@ -1137,6 +1231,7 @@ TOOLS: list[Tool] = [
             "watering_interval_days": {"type": ["integer", "null"], "minimum": 1, "maximum": 365,
                                        "description": "Water every N days; null for no schedule"},
             "watering_amount": _WATERING_AMOUNT,
+            **_SCHEDULE_PROPERTIES,
         },
         required=["plant_id"],
         write=True,

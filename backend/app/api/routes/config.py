@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.core.config import APP_VERSION, LLM_PROVIDERS, settings
 from app.database import get_db
 from app.schemas import AppConfigResponse, LlmProviderInfo
-from app.services import app_settings
+from app.services import app_settings, care_schedule
 
 router = APIRouter()
 
@@ -38,6 +38,7 @@ def get_app_config(db: Session = Depends(get_db)):
         mcp_auth=settings.mcp_auth,
         mcp_login=(settings.MCP_LOGIN_PROVIDER or "").lower() or "app",
         floor_plans_enabled=app_settings.floor_plans_enabled(db),
+        winter_months=list(care_schedule.winter_months(db)),
         domain=settings.DOMAIN or "",
         oidc_name=settings.OIDC_NAME or "",
     )

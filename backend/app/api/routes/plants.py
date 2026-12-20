@@ -3,7 +3,7 @@ import logging
 import os
 import traceback
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from zoneinfo import ZoneInfo
 
@@ -51,15 +51,21 @@ from app.schemas import (
     WateringBulkDeleteResponse,
     WateringListItemResponse,
     WateringListPaginatedResponse,
+    WateringSnooze,
 )
-from app.services import plant_reference
+from app.services import care_schedule, plant_reference
 from app.services.llm_client import LLMClient
 from app.services.plantnet import PlantNetError, PlantNetQuotaError, identify_species_via_plantnet, quota_status
 from app.utils.errors import public_error
 from app.utils.time import utcnow
 from app.utils.uploads import IMAGE_VARIANTS, MAX_PHOTO_PIXELS, UploadRejected, open_upload_image
 from app.utils.uploads import generate_image_variants as _generate_image_variants
-from app.utils.watering_hint import split_watering_amount, split_watering_interval
+from app.utils.watering_hint import (
+    split_days_marker,
+    split_watering_amount,
+    split_watering_interval,
+    split_yes_no_marker,
+)
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
@@ -141,11 +147,27 @@ def create_plant(plant_data: PlantCreate, db: Session = Depends(get_db), current
         reaches_rain=plant_data.reaches_rain or False,
         watering_interval_days=plant_data.watering_interval_days,
         watering_amount=plant_data.watering_amount,
+        winter_watering_interval_days=plant_data.winter_watering_interval_days,
+        fertilizing_interval_days=plant_data.fertilizing_interval_days,
+        fertilize_in_winter=plant_data.fertilize_in_winter,
+        toxic_to_pets=plant_data.toxic_to_pets,
+        toxic_to_people=plant_data.toxic_to_people,
     )
     db.add(new_plant)
     db.commit()
     db.refresh(new_plant)
     return new_plant
+
+# Plant columns the list summary passes through unchanged (care schedule and plant facts).
+PLANT_CARE_FIELDS = (
+    "winter_watering_interval_days",
+    "watering_snoozed_until",
+    "fertilizing_interval_days",
+    "fertilize_in_winter",
+    "toxic_to_pets",
+    "toxic_to_people",
+)
+
 
 def _local(value):
     return value.replace(tzinfo=timezone.utc).astimezone(tz) if value else None
@@ -193,6 +215,7 @@ def _plant_summaries(db: Session) -> List[PlantResponse]:
                 weather_config_id=plant.weather_config_id,
                 watering_interval_days=plant.watering_interval_days,
                 watering_amount=plant.watering_amount,
+                **{field: getattr(plant, field) for field in PLANT_CARE_FIELDS},
             )
         )
     return result
@@ -723,6 +746,10 @@ async def generate_species_description_for_plant(
             llm.generate_species_description(common_name, species)
         )
         description, suggested_amount = split_watering_amount(description)
+        description, suggested_winter = split_days_marker(description, "WINTER_INTERVAL_DAYS", 1, 120)
+        description, suggested_fertilizing = split_days_marker(description, "FERTILIZING_INTERVAL_DAYS", 7, 180)
+        description, toxic_pets = split_yes_no_marker(description, "TOXIC_TO_PETS")
+        description, toxic_people = split_yes_no_marker(description, "TOXIC_TO_PEOPLE")
         plant.description = description
         # Suggestions only fill empty fields; what someone set by hand stays.
         interval_applied = suggested_interval is not None and plant.watering_interval_days is None
@@ -731,6 +758,17 @@ async def generate_species_description_for_plant(
         amount_applied = suggested_amount is not None and plant.watering_amount is None
         if amount_applied:
             plant.watering_amount = suggested_amount
+        # The rest fills in quietly, also only where nothing is set.
+        filled = []
+        for column, value in (
+            ("winter_watering_interval_days", suggested_winter),
+            ("fertilizing_interval_days", suggested_fertilizing),
+            ("toxic_to_pets", toxic_pets),
+            ("toxic_to_people", toxic_people),
+        ):
+            if value is not None and getattr(plant, column) is None:
+                setattr(plant, column, value)
+                filled.append(column)
         db.commit()
         db.refresh(plant)
 
@@ -743,6 +781,8 @@ async def generate_species_description_for_plant(
             "suggested_watering_amount": suggested_amount,
             "watering_amount_applied": amount_applied,
             "watering_amount": plant.watering_amount,
+            # Further fields the description filled in (they were empty)
+            "filled": {column: getattr(plant, column) for column in filled},
         }
 
     except Exception as e:
@@ -768,10 +808,29 @@ def water_plant(
         amount=watering_data.amount or plant.watering_amount,
     )
     db.add(watering)
+    plant.watering_snoozed_until = None  # watered: "still moist" is over
     db.commit()
     db.refresh(watering)
 
     return watering
+
+
+@router.post("/{plant_id}/snooze", response_model=PlantResponse)
+def snooze_watering(
+    plant_id: int,
+    data: WateringSnooze,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(require_write_access),
+):
+    """"Soil still moist": the plant is not due before today + days (0 clears it)."""
+    plant = db.query(Plant).filter(Plant.id == plant_id).first()
+    if not plant:
+        raise HTTPException(status_code=404, detail="Plant not found")
+    plant.watering_snoozed_until = (
+        care_schedule.local_today() + timedelta(days=data.days) if data.days else None
+    )
+    db.commit()
+    return get_plant(plant_id, db)
 
 @router.delete("/{plant_id}/watering/{watering_id}", status_code=204)
 def delete_watering(

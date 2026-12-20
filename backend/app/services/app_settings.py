@@ -28,6 +28,10 @@ SETTINGS: dict[str, tuple[type, Any]] = {
     "notify_frost": (str, "spell"),
     # Language of every notification (schemas.NotifyLanguage): "auto" follows LOCALE.
     "notify_language": (str, "auto"),
+    # Winter for the watering and fertilizing schedules (care_schedule): first and last
+    # month, both included. Swap them for the southern hemisphere (5 and 8).
+    "winter_start_month": (int, 11),
+    "winter_end_month": (int, 2),
 }
 
 

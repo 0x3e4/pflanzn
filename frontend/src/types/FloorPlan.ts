@@ -56,4 +56,7 @@ export interface AppSettings {
     notify_weather: boolean;
     notify_frost: "spell" | "daily" | "off";
     notify_language: "auto" | "en" | "de";
+    // Winter for the watering and fertilizing schedules, months 1-12 (both included).
+    winter_start_month: number;
+    winter_end_month: number;
 }

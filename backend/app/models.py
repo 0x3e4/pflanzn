@@ -1,6 +1,7 @@
 from sqlalchemy import (
     Boolean,
     Column,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -59,6 +60,16 @@ class Plant(Base):
     watering_interval_days = Column(Integer, nullable=True)
     # How much it gets per watering: "little" | "moderate" | "plenty" (WATERING_AMOUNTS), NULL = not set
     watering_amount = Column(String(16), nullable=True)
+    # In winter (app settings winter_start_month..winter_end_month) this interval instead, NULL = the same
+    winter_watering_interval_days = Column(Integer, nullable=True)
+    # "Soil still moist": not due before this local day; cleared by the next watering
+    watering_snoozed_until = Column(Date, nullable=True)
+    # Fertilizing schedule: every N days, paused in winter unless fertilize_in_winter
+    fertilizing_interval_days = Column(Integer, nullable=True)
+    fertilize_in_winter = Column(Boolean, nullable=True)
+    # Toxic when eaten: True / False, NULL = not known (the AI description fills it in)
+    toxic_to_pets = Column(Boolean, nullable=True)
+    toxic_to_people = Column(Boolean, nullable=True)
     # Spot on a floor plan, as fractions (0..1) of the plan image's width/height.
     floor_plan_id = Column(Integer, ForeignKey("floor_plans.id", ondelete="SET NULL"), nullable=True, index=True)
     plan_x = Column(Float, nullable=True)

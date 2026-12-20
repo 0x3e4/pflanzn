@@ -58,7 +58,7 @@ def _db(plants=(), room=None):
 
     def query(model, *args):
         chain = MagicMock()
-        for method in ("filter", "order_by", "options", "join", "group_by"):
+        for method in ("filter", "order_by", "options", "join", "group_by", "limit"):
             getattr(chain, method).return_value = chain
         values = {FloorPlan: [PLAN], Plant: list(plants), FloorPlanRoom: [room] if room else []}.get(model, [])
         chain.all.return_value = values

@@ -1449,3 +1449,67 @@ body.modal-open {
     gap: 8px;
     margin-top: 6px;
 }
+
+/* "Soil still moist? Ask tomorrow": a quiet text button under "Water now". */
+.plant-actions .plant-snooze-btn {
+    align-self: center;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted-text-color);
+    font: inherit;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+
+.plant-actions .plant-snooze-btn:hover {
+    color: var(--text-color);
+    background: var(--secondary-background-color);
+}
+
+.plant-snoozed {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted-text-color);
+    font-size: 0.85rem;
+}
+
+.plant-snoozed .link-button,
+.home-snoozed .link-button {
+    border: none;
+    background: none;
+    padding: 0;
+    color: var(--text-color);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.plant-status-line .toxicity-badge,
+.plant-status-line .watering-badge--fertilize {
+    font-size: 0.8rem;
+    padding: 3px 10px;
+}
+
+/* Long labels ("In winter (Nov–Feb) every") wrap instead of pushing the input off a phone screen. */
+.plant-interval-row {
+    flex-wrap: wrap;
+}
+
+.plant-toxicity-label {
+    min-width: 4.5rem;
+}
+
+@media (max-width: 768px) {
+    .plant-actions .plant-snooze-btn {
+        min-height: 44px;
+        width: 100%;
+        justify-content: center;
+    }
+}

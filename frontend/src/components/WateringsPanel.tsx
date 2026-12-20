@@ -2,24 +2,15 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import {
-    faChevronLeft,
-    faChevronRight,
-    faTrash,
-    faCircleXmark,
-    faRotate,
-} from "@fortawesome/free-solid-svg-icons";
+import { faChevronLeft, faChevronRight, faTrash, faCircleXmark, faRotate } from "@fortawesome/free-solid-svg-icons";
 import Skeleton from "react-loading-skeleton";
 import "react-loading-skeleton/dist/skeleton.css";
-import {
-    bulkDeleteWaterings,
-    fetchAllWaterings,
-    WateringListItem,
-} from "../services/PlantService";
+import { bulkDeleteWaterings, fetchAllWaterings, WateringListItem } from "../services/PlantService";
 import { useConfig } from "../context/ConfigContext";
 import { useModalA11y } from "../hooks/useModalA11y";
 import "../styles/wateringsPanel.css";
 import { amountLabel, formatPrecipitation } from "../services/wateringAmount";
+import WinterMonthsSetting from "./WinterMonthsSetting";
 
 const PAGE_SIZE = 25;
 
@@ -118,7 +109,12 @@ export default function WateringsPanel() {
     return (
         <div className="statistics-panel waterings-panel">
             <h2>Waterings</h2>
-            <p>Browse the newest waterings and remove them in batches. Includes both manual and rain-triggered (auto) entries.</p>
+            <p>
+                Browse the newest waterings and remove them in batches. Includes both manual and rain-triggered (auto)
+                entries.
+            </p>
+
+            <WinterMonthsSetting />
 
             <div className="waterings-toolbar">
                 <button
@@ -165,17 +161,31 @@ export default function WateringsPanel() {
                         {loading ? (
                             [...Array(8)].map((_, i) => (
                                 <tr key={`sk-${i}`}>
-                                    <td><Skeleton width={16} /></td>
-                                    <td><Skeleton width={140} /></td>
-                                    <td><Skeleton width={160} /></td>
-                                    <td><Skeleton width={120} /></td>
-                                    <td><Skeleton width={50} /></td>
-                                    <td><Skeleton width={90} /></td>
+                                    <td>
+                                        <Skeleton width={16} />
+                                    </td>
+                                    <td>
+                                        <Skeleton width={140} />
+                                    </td>
+                                    <td>
+                                        <Skeleton width={160} />
+                                    </td>
+                                    <td>
+                                        <Skeleton width={120} />
+                                    </td>
+                                    <td>
+                                        <Skeleton width={50} />
+                                    </td>
+                                    <td>
+                                        <Skeleton width={90} />
+                                    </td>
                                 </tr>
                             ))
                         ) : items.length === 0 ? (
                             <tr>
-                                <td colSpan={6} className="waterings-empty">No waterings recorded.</td>
+                                <td colSpan={6} className="waterings-empty">
+                                    No waterings recorded.
+                                </td>
                             </tr>
                         ) : (
                             items.map((w) => {
@@ -210,10 +220,7 @@ export default function WateringsPanel() {
                                         </td>
                                         <td>{formatTime(w.watered_at)}</td>
                                         <td>
-                                            <Link
-                                                to={`/plant/${w.plant_id}`}
-                                                onClick={(e) => e.stopPropagation()}
-                                            >
+                                            <Link to={`/plant/${w.plant_id}`} onClick={(e) => e.stopPropagation()}>
                                                 {w.plant_name}
                                             </Link>
                                         </td>
@@ -246,14 +253,12 @@ export default function WateringsPanel() {
 
             {totalPages > 1 && (
                 <div className="waterings-pagination">
-                    <button
-                        disabled={page === 0 || loading}
-                        onClick={() => loadPage(page - 1)}
-                        title="Previous page"
-                    >
+                    <button disabled={page === 0 || loading} onClick={() => loadPage(page - 1)} title="Previous page">
                         <FontAwesomeIcon icon={faChevronLeft} />
                     </button>
-                    <span>{page + 1} / {totalPages}</span>
+                    <span>
+                        {page + 1} / {totalPages}
+                    </span>
                     <button
                         disabled={page >= totalPages - 1 || loading}
                         onClick={() => loadPage(page + 1)}
@@ -276,7 +281,8 @@ export default function WateringsPanel() {
                     >
                         <div className="delete-modal-header">
                             <span>
-                                Delete {selectedIds.size} watering{selectedIds.size === 1 ? "" : "s"}? This cannot be undone.
+                                Delete {selectedIds.size} watering{selectedIds.size === 1 ? "" : "s"}? This cannot be
+                                undone.
                             </span>
                         </div>
                         <div className="identification-delete-modal-buttons">
@@ -287,11 +293,7 @@ export default function WateringsPanel() {
                             >
                                 <FontAwesomeIcon icon={faTrash} /> Delete
                             </button>
-                            <button
-                                className="identification-delete-cancel"
-                                onClick={closeConfirm}
-                                disabled={deleting}
-                            >
+                            <button className="identification-delete-cancel" onClick={closeConfirm} disabled={deleting}>
                                 <FontAwesomeIcon icon={faCircleXmark} /> Cancel
                             </button>
                         </div>

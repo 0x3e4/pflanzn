@@ -66,6 +66,30 @@ def _watering_text(w) -> str:
     return w.watered_at.strftime("%Y-%m-%d") + (f" ({kind})" if kind else "")
 
 
+def care_facts(db: Session, plant: Plant) -> list[str]:
+    """Schedule and plant facts for the prompt, one sentence each (only what is known)."""
+    from app.services import care_schedule
+
+    season = care_schedule.Season.now(db)
+    start, end = care_schedule.winter_months(db)
+    facts = [f"Season: {'winter' if season.winter else 'growing season'} "
+             f"(winter here is month {start} to month {end})."]
+    if getattr(plant, "winter_watering_interval_days", None):
+        facts.append(f"Watering interval in winter: every {getattr(plant, "winter_watering_interval_days", None)} days.")
+    snoozed = getattr(plant, "watering_snoozed_until", None)
+    if snoozed and snoozed > season.today:
+        facts.append(f"The owner found the soil still moist and postponed watering until {snoozed.isoformat()}.")
+    if getattr(plant, "fertilizing_interval_days", None):
+        facts.append(
+            f"Fertilizing schedule: every {getattr(plant, "fertilizing_interval_days", None)} days"
+            + (", also in winter." if getattr(plant, "fertilize_in_winter", None) else ", paused in winter.")
+        )
+    for flag, who in ((getattr(plant, "toxic_to_pets", None), "pets"), (getattr(plant, "toxic_to_people", None), "people")):
+        if flag is not None:
+            facts.append(f"Toxic to {who}: {'yes' if flag else 'no'}.")
+    return facts
+
+
 def build_care_context(db: Session, plant_id: int, user_message: Optional[str] = None,
                        max_images: int = MAX_IMAGES) -> CareContext:
     """max_images=0 for providers that only take text."""
@@ -96,5 +120,6 @@ def build_care_context(db: Session, plant_id: int, user_message: Optional[str] =
         vision=bool(max_images),
         reference=reference,
         user_message=user_message,
+        facts=care_facts(db, plant),
     )
     return CareContext(prompt, images, reference)

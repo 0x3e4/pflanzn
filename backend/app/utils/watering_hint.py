@@ -50,3 +50,37 @@ def split_watering_amount(text: str) -> tuple[str, Optional[str]]:
     cleaned = re.sub(r"\n{3,}", "\n\n", _AMOUNT_MARKER.sub("", text)).strip()
     amount = matches[-1].group(1).lower()
     return cleaned, amount if amount in WATERING_AMOUNTS else None
+
+
+def _marker(name: str, value: str) -> re.Pattern:
+    words = r"[ _]".join(name.split("_"))
+    return re.compile(
+        rf"^[ \t]*[`*_]*{words}[`*_]*[ \t]*[:=][ \t]*[`*_]*{value}\b[^\n]*$",
+        re.IGNORECASE | re.MULTILINE,
+    )
+
+
+def _strip(pattern: re.Pattern, text: str) -> str:
+    return re.sub(r"\n{3,}", "\n\n", pattern.sub("", text)).strip()
+
+
+def split_days_marker(text: str, name: str, low: int = 1, high: int = 365) -> tuple[str, Optional[int]]:
+    """Remove every "NAME: N" line (e.g. WINTER_INTERVAL_DAYS: 14); return the text and N,
+    or None when there is none or it is outside low..high."""
+    pattern = _marker(name, r"(\d{1,3})")
+    matches = list(pattern.finditer(text))
+    if not matches:
+        return text.strip(), None
+    days = int(matches[-1].group(1))
+    return _strip(pattern, text), days if low <= days <= high else None
+
+
+def split_yes_no_marker(text: str, name: str) -> tuple[str, Optional[bool]]:
+    """Remove every "NAME: yes/no" line (e.g. TOXIC_TO_PETS: yes); return the text and
+    True / False, or None when there is none or the answer is neither."""
+    pattern = _marker(name, r"([A-Za-z]+)")
+    matches = list(pattern.finditer(text))
+    if not matches:
+        return text.strip(), None
+    answer = matches[-1].group(1).lower()
+    return _strip(pattern, text), {"yes": True, "no": False}.get(answer)

@@ -15,6 +15,8 @@ ALL_SETTINGS = {
     "notify_weather": True,
     "notify_frost": "spell",
     "notify_language": "auto",
+    "winter_start_month": 11,
+    "winter_end_month": 2,
 }
 
 

@@ -19,6 +19,8 @@ export interface AppConfig {
     mcpAuth: "builtin" | "external" | "none";
     mcpLogin: string;
     floorPlansEnabled: boolean;
+    // Winter for the watering and fertilizing schedules: first and last month (1-12), both included.
+    winterMonths: [number, number];
     domain: string;
     oidcName: string;
 }
@@ -43,9 +45,15 @@ const DEFAULT_CONFIG: AppConfig = {
     mcpAuth: "builtin",
     mcpLogin: "app",
     floorPlansEnabled: false,
+    winterMonths: [11, 2],
     domain: "",
     oidcName: "",
 };
+
+const validMonths = (value: unknown): [number, number] | null =>
+    Array.isArray(value) && value.length === 2 && value.every((m) => Number.isInteger(m) && m >= 1 && m <= 12)
+        ? [value[0], value[1]]
+        : null;
 
 export async function loadConfig(): Promise<AppConfig> {
     const response = await fetch("/api/config");
@@ -73,6 +81,7 @@ export async function loadConfig(): Promise<AppConfig> {
         mcpAuth: data.mcp_auth || "builtin",
         mcpLogin: data.mcp_login || "app",
         floorPlansEnabled: !!data.floor_plans_enabled,
+        winterMonths: validMonths(data.winter_months) ?? DEFAULT_CONFIG.winterMonths,
         domain: data.domain || "",
         oidcName: data.oidc_name || "",
     };

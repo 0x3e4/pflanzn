@@ -22,6 +22,16 @@ export interface Plant {
     watering_interval_days: number | null;
     /** How much it usually gets per watering; null = not set. */
     watering_amount: WateringAmount | null;
+    /** In winter (config.winterMonths) this interval instead; null = the same all year. */
+    winter_watering_interval_days?: number | null;
+    /** "Soil still moist": not due before this local day (YYYY-MM-DD). */
+    watering_snoozed_until?: string | null;
+    fertilizing_interval_days?: number | null;
+    /** Keep fertilizing in winter; by default the schedule pauses then. */
+    fertilize_in_winter?: boolean | null;
+    /** Toxic when eaten; null = not known. */
+    toxic_to_pets?: boolean | null;
+    toxic_to_people?: boolean | null;
     /** Only in list responses (GET /plants/?summary=true), where the history lists are empty. */
     watering_count?: number;
     fertilizing_count?: number;

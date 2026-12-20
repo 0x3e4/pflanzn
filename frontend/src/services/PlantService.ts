@@ -54,12 +54,10 @@ export const identifyPlantFromImage = async (file: File) => {
     const formData = new FormData();
     formData.append("file", file);
 
-    const response = await withBusy(
-        { title: "Identifying species", message: "Sending the photo to Pl@ntNet." },
-        () =>
-            apiClient.post(`${API_BASE}/identify`, formData, {
-                headers: { "Content-Type": "multipart/form-data" },
-            }),
+    const response = await withBusy({ title: "Identifying species", message: "Sending the photo to Pl@ntNet." }, () =>
+        apiClient.post(`${API_BASE}/identify`, formData, {
+            headers: { "Content-Type": "multipart/form-data" },
+        }),
     );
 
     return noteRemainingIdentifications(response.data);
@@ -107,6 +105,10 @@ export interface GeneratedDescription {
     suggested_watering_amount: WateringAmount | null;
     watering_amount_applied: boolean;
     watering_amount: WateringAmount | null;
+    // Winter interval, fertilizing interval and toxicity it filled in (only fields that were empty)
+    filled?: Partial<
+        Pick<Plant, "winter_watering_interval_days" | "fertilizing_interval_days" | "toxic_to_pets" | "toxic_to_people">
+    >;
 }
 
 export const generatePlantDescription = async (plantId: number, provider?: string): Promise<GeneratedDescription> => {
@@ -183,6 +185,12 @@ export const waterPlant = async (
     data: { watered_at?: string; amount?: WateringAmount },
 ) => {
     const response = await apiClient.post(`${API_BASE}/${plantId}/watering`, data);
+    return response.data;
+};
+
+// "Soil still moist": not due for `days` more days (0 clears it). Returns the plant.
+export const snoozeWatering = async (plantId: number, days: number): Promise<Plant> => {
+    const response = await apiClient.post(`${API_BASE}/${plantId}/snooze`, { days });
     return response.data;
 };
 
@@ -294,7 +302,11 @@ export const bulkDeleteWaterings = async (ids: number[]): Promise<{ deleted: num
 
 // Plant Notes CRUD
 // remindAt (UTC ISO): the note is also a reminder for that moment.
-export const createPlantNote = async (plantId: number, noteText: string, remindAt?: string | null): Promise<PlantNote> => {
+export const createPlantNote = async (
+    plantId: number,
+    noteText: string,
+    remindAt?: string | null,
+): Promise<PlantNote> => {
     const response = await apiClient.post(`${API_BASE}/${plantId}/notes`, {
         note_text: noteText,
         ...(remindAt ? { remind_at: remindAt } : {}),

@@ -41,10 +41,11 @@ def send_test_notification(db: Session = Depends(get_db), _=Depends(require_admi
     if not notification_service.configured():
         raise HTTPException(status_code=400, detail="Notifications are not set up on this server")
     due = notification_service.plants_due_for_water(db)
+    fertilize = notification_service.plants_due_for_fertilizer(db)
     lang = notification_service.language(db)
     t = notification_service._t
-    if due:
-        title, body = notification_service.watering_digest_text(due, lang)
+    if due or fertilize:
+        title, body = notification_service.watering_digest_text(due, lang, fertilize)
         title = t(lang, "test_prefix", title=title)
     else:
         title, body = t(lang, "test_title"), t(lang, "test_body")

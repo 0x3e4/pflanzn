@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Winter interval: under a plant's watering schedule, *In winter every N days* gives it a second interval for the winter months. The due date, badges, home page, daily notification and MCP tools use it then. Winter is November to February; admins change it under Manage → Waterings → *Winter months* (June to August south of the equator).
+- *Soil still moist? Ask tomorrow*: a due plant can be postponed to tomorrow without logging a watering, under *Water now* on its page or with the clock button on the home page. The page shows the postponement with an *Undo*; the next watering ends it. In the MCP tools: `postpone_watering`.
+- Fertilizing schedule: *Fertilize every N days* per plant, paused in winter unless *Also in winter* is ticked. Due plants get a green badge, a *Fertilizer due* list with *Fertilize* buttons on the home page, the automatic `#needs_fertilizer` filter and a line in the daily notification (which now also goes out when only fertilizer is due). The MCP tools show and set the schedule, `list_plants` filters by it and `get_watering_plan` lists the plants due for fertilizer.
+- Toxicity: whether a plant is toxic to pets and to people (*Toxic*, *Safe*, *Not known*), with a badge on its page and the automatic `#toxic` filter on the plants list. `get_plant` and care advice include it.
+- A generated description also fills in the winter interval, the fertilizing interval and the toxicity, as long as the plant doesn't have them yet.
 - Notifications in German: Manage → Integrations → *Language* picks English or German for every message. *Automatic* follows `LOCALE`, so `de-AT` gets German.
 - The daily watering digest links each plant to its page, so one tap opens it (up to ten plants; a longer list links only the whole list).
 

@@ -186,6 +186,20 @@ def _ensure_plants_schema():
         _execute_ddl("ALTER TABLE plants ADD COLUMN plan_x DOUBLE NULL")
     if "plan_y" not in plant_columns:
         _execute_ddl("ALTER TABLE plants ADD COLUMN plan_y DOUBLE NULL")
+    for column, ddl in PLANT_CARE_COLUMNS.items():
+        if column not in plant_columns:
+            _execute_ddl(f"ALTER TABLE plants ADD COLUMN {column} {ddl}")
+
+
+# Care schedule and plant facts added after the first release: column -> type, all nullable.
+PLANT_CARE_COLUMNS = {
+    "winter_watering_interval_days": "INT NULL",
+    "watering_snoozed_until": "DATE NULL",
+    "fertilizing_interval_days": "INT NULL",
+    "fertilize_in_winter": "BOOLEAN NULL",
+    "toxic_to_pets": "BOOLEAN NULL",
+    "toxic_to_people": "BOOLEAN NULL",
+}
 
 
 def _ensure_users_schema():

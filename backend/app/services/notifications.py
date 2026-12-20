@@ -30,7 +30,7 @@ import requests
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models import WATERING_AMOUNTS, Plant, PlantNote, PlantWatering
+from app.models import WATERING_AMOUNTS, Plant, PlantFertilizing, PlantNote, PlantWatering
 from app.services import app_settings
 from app.utils.time import utcnow
 
@@ -53,6 +53,9 @@ TEXTS: dict[str, dict[str, str]] = {
         "due_today": "today",
         "overdue_one": "1 day overdue",
         "overdue_many": "{days} days overdue",
+        "fertilizer_title_one": "1 plant needs fertilizer",
+        "fertilizer_title_many": "{count} plants need fertilizer",
+        "fertilizer_due": "Fertilizer due: {names}",
         "amount_little": "a little water",
         "amount_moderate": "moderate water",
         "amount_plenty": "plenty of water",
@@ -76,6 +79,9 @@ TEXTS: dict[str, dict[str, str]] = {
         "due_today": "heute",
         "overdue_one": "1 Tag überfällig",
         "overdue_many": "{days} Tage überfällig",
+        "fertilizer_title_one": "1 Pflanze braucht Dünger",
+        "fertilizer_title_many": "{count} Pflanzen brauchen Dünger",
+        "fertilizer_due": "Dünger fällig: {names}",
         "amount_little": "wenig Wasser",
         "amount_moderate": "mäßig Wasser",
         "amount_plenty": "viel Wasser",
@@ -216,8 +222,9 @@ def plants_due_for_water(db: Session) -> list[tuple[Plant, int]]:
     earlier, most overdue first. Same rule as the app and the MCP tools."""
     from sqlalchemy import func
 
-    from app.services.mcp_tools import _watering_due
+    from app.services import care_schedule
 
+    season = care_schedule.Season.now(db)
     last_watered = dict(
         db.query(PlantWatering.plant_id, func.max(PlantWatering.watered_at))
         .group_by(PlantWatering.plant_id)
@@ -230,11 +237,29 @@ def plants_due_for_water(db: Session) -> list[tuple[Plant, int]]:
     )
     due = []
     for plant in plants:
-        days_until, needs_water = _watering_due(plant.watering_interval_days, last_watered.get(plant.id))
+        days_until, needs_water = care_schedule.plant_watering_due(plant, last_watered.get(plant.id), season)
         if needs_water:
             due.append((plant, -(days_until or 0)))
     due.sort(key=lambda item: (-item[1], item[0].name.lower()))
     return due
+
+
+def plants_due_for_fertilizer(db: Session) -> list[Plant]:
+    """Every active plant whose fertilizing schedule says today or earlier (none in winter,
+    unless the plant is fertilized all year), by name."""
+    from sqlalchemy import func
+
+    from app.services import care_schedule
+
+    season = care_schedule.Season.now(db)
+    last = dict(
+        db.query(PlantFertilizing.plant_id, func.max(PlantFertilizing.fertilized_at))
+        .group_by(PlantFertilizing.plant_id)
+        .all()
+    )
+    plants = db.query(Plant).filter(_active(), Plant.fertilizing_interval_days.isnot(None)).all()
+    due = [p for p in plants if care_schedule.plant_fertilizing_due(p, last.get(p.id), season)[1]]
+    return sorted(due, key=lambda p: p.name.lower())
 
 
 # Up to this many plants, the digest links each one (a tap opens its page); a longer list
@@ -242,9 +267,15 @@ def plants_due_for_water(db: Session) -> list[tuple[Plant, int]]:
 DIGEST_LINKS_MAX = 10
 
 
-def watering_digest_text(due: list[tuple[Plant, int]], lang: str = "en") -> tuple[str, str]:
+def watering_digest_text(due: list[tuple[Plant, int]], lang: str = "en",
+                         fertilize: Optional[list[Plant]] = None) -> tuple[str, str]:
     count = len(due)
-    title = _t(lang, "digest_title_one") if count == 1 else _t(lang, "digest_title_many", count=count)
+    fertilize = fertilize or []
+    if count:
+        title = _t(lang, "digest_title_one") if count == 1 else _t(lang, "digest_title_many", count=count)
+    else:
+        title = (_t(lang, "fertilizer_title_one") if len(fertilize) == 1
+                 else _t(lang, "fertilizer_title_many", count=len(fertilize)))
     base = settings.public_base_url
     link_each = bool(base) and count <= DIGEST_LINKS_MAX
     lines = []
@@ -257,7 +288,9 @@ def watering_digest_text(due: list[tuple[Plant, int]], lang: str = "en") -> tupl
         lines.append(f"• {plant.name} ({when}{f', {amount}' if amount else ''})")
         if link_each:
             lines.append(f"  {_plant_link(plant.id)}")
-    if base:
+    if fertilize:
+        lines.append(("\n" if lines else "") + _t(lang, "fertilizer_due", names=", ".join(p.name for p in fertilize)))
+    if base and count:
         lines.append(f"\n{base}/plants?needs_water=1")
     return title, "\n".join(lines)
 
@@ -288,9 +321,10 @@ def send_watering_digest(db: Session, now: Optional[datetime] = None) -> bool:
         logger.warning(f"Watering digest skipped, Redis unavailable ({type(e).__name__})")
         return False
     due = plants_due_for_water(db)
-    if not due:
+    fertilize = plants_due_for_fertilizer(db)
+    if not due and not fertilize:
         return False
-    title, body = watering_digest_text(due, language(db))
+    title, body = watering_digest_text(due, language(db), fertilize)
     try:
         send(title, body)
         return True

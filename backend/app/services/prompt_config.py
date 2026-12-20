@@ -46,6 +46,12 @@ class PromptConfig:
             f"'little' (a small sip, the soil stays barely moist, like succulents and cacti), "
             f"'moderate' (until the top few centimetres of soil are moist) or 'plenty' (soak the pot "
             f"until water runs out of the drainage holes). "
+            f"Then, each on its own line and in exactly this form, in English: "
+            f"'WINTER_INTERVAL_DAYS: N' (days between waterings in winter, when it rests), "
+            f"'FERTILIZING_INTERVAL_DAYS: N' (days between fertilizings in the growing season), "
+            f"'TOXIC_TO_PETS: yes' or 'TOXIC_TO_PETS: no' (harmful to cats or dogs when chewed), "
+            f"'TOXIC_TO_PEOPLE: yes' or 'TOXIC_TO_PEOPLE: no' (harmful to people, children included, "
+            f"when eaten). "
             f"Software reads those lines and removes them from the description."
         )
 
@@ -66,6 +72,7 @@ class PromptConfig:
         reference=None,
         user_message: Optional[str] = None,
         watering_amount: Optional[str] = None,
+        facts: Optional[list[str]] = None,
     ) -> str:
         """
         Generate prompt for care advice from the plant's data, history and photos.
@@ -88,6 +95,7 @@ class PromptConfig:
             if watering_amount in AMOUNT_TEXT else "Usual amount per watering: not set.",
             f"Recent waterings, newest first: {', '.join(waterings) if waterings else 'none recorded'}.",
             f"Recent fertilizing, newest first: {', '.join(fertilizings) if fertilizings else 'none recorded'}.",
+            *(facts or []),
         ]
         if notes:
             lines.append("Owner's notes, newest first:")

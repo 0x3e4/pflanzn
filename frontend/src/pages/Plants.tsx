@@ -65,6 +65,7 @@ import { getViewPreferences, PlantsViewMode, updatePlantsViewPreferences } from 
 import {
     formatLastWateredShort,
     formatWateringDue,
+    getFertilizingStatus,
     getWateringStatus,
     wateringBadgeVariant,
 } from "../services/wateringSchedule";
@@ -112,6 +113,8 @@ export default function Plants() {
     const [selectedPlantToUnarchive, setSelectedPlantToUnarchive] = useState<number | null>(null);
     const [isStretched, setIsStretched] = useState(() => getUiPreferences().defaultWidescreen);
     const [loadedImages, setLoadedImages] = useState<Set<number>>(new Set());
+    // #needs_fertilizer and #toxic: automatic tags like #needs_water, one at a time, not remembered.
+    const [careFilter, setCareFilter] = useState<"needs_fertilizer" | "toxic" | null>(null);
     const [needsWaterOnly, setNeedsWaterOnly] = useState<boolean>(() =>
         needsWaterParam ? true : tagParam ? false : getViewPreferences().plants.needsWaterOnly,
     );
@@ -182,8 +185,7 @@ export default function Plants() {
                     const tag = allTags.find((t) => t.id === selectedTagId);
                     return tag ? hashtagKey(tag.name) : undefined;
                 })()
-              : hashtagRooms.find((h) => h.rooms.some((r) => ROOM_HASHTAG_ID_BASE - r.room.id === selectedTagId))
-                    ?.key;
+              : hashtagRooms.find((h) => h.rooms.some((r) => ROOM_HASHTAG_ID_BASE - r.room.id === selectedTagId))?.key;
     const canEditPlans = authMode === "no" || isLoggedIn;
     const effectiveViewMode: PlantsViewMode = viewMode === "plan" && !canSeePlans ? "grid" : viewMode;
 
@@ -590,6 +592,11 @@ export default function Plants() {
     const wateringStatuses = new Map(plants.map((p) => [p.id, getWateringStatus(p, timezone)]));
     const plantsNeedingWater = plants.filter((p) => !p.is_archived && wateringStatuses.get(p.id)?.needsWater).length;
     const hasWateringSchedules = plants.some((p) => !p.is_archived && p.watering_interval_days);
+    const needsFertilizer = (p: Plant) => Boolean(getFertilizingStatus(p, timezone)?.needsFertilizer);
+    const isToxic = (p: Plant) => Boolean(p.toxic_to_pets || p.toxic_to_people);
+    const plantsNeedingFertilizer = plants.filter((p) => !p.is_archived && needsFertilizer(p)).length;
+    const hasFertilizingSchedules = plants.some((p) => !p.is_archived && p.fertilizing_interval_days);
+    const toxicPlants = plants.filter((p) => !p.is_archived && isToxic(p)).length;
 
     // Plants without a schedule sort last in both directions.
     const compareDue = (a: Plant, b: Plant, dir: 1 | -1) => {
@@ -616,8 +623,7 @@ export default function Plants() {
                                   t.id === selectedTagId ||
                                   (selectedHashtagKey !== undefined && hashtagKey(t.name) === selectedHashtagKey),
                           ) ||
-                              (selectedHashtagKey !== undefined &&
-                                  roomKeyByPlant.get(p.id) === selectedHashtagKey));
+                              (selectedHashtagKey !== undefined && roomKeyByPlant.get(p.id) === selectedHashtagKey));
 
             const filterValue = filterMode === "species" ? p.species : p.name;
             const matchesFilterValue = !selectedFilterValue || filterValue === selectedFilterValue;
@@ -631,7 +637,12 @@ export default function Plants() {
             const matchesNeedsWater =
                 !needsWaterOnly || selectedTagId === -1 || Boolean(wateringStatuses.get(p.id)?.needsWater);
 
-            return matchesTag && matchesFilterValue && matchesSearch && matchesNeedsWater;
+            const matchesCare =
+                selectedTagId === -1 ||
+                careFilter === null ||
+                (careFilter === "toxic" ? isToxic(p) : needsFertilizer(p));
+
+            return matchesTag && matchesFilterValue && matchesSearch && matchesNeedsWater && matchesCare;
         })
         .sort((a, b) => {
             switch (sortBy) {
@@ -827,6 +838,36 @@ export default function Plants() {
                                 >
                                     #needs_water
                                     <span className="hashtag-count">{plantsNeedingWater}</span>
+                                </span>
+                            )}
+                            {(hasFertilizingSchedules || careFilter === "needs_fertilizer") && (
+                                <span
+                                    className={`hashtag hashtag-needs-fertilizer ${careFilter === "needs_fertilizer" && selectedTagId !== -1 ? "active" : ""}`}
+                                    onClick={() => {
+                                        if (selectedTagId === -1) setSelectedTagId(null);
+                                        setCareFilter(
+                                            careFilter === "needs_fertilizer" && selectedTagId !== -1
+                                                ? null
+                                                : "needs_fertilizer",
+                                        );
+                                    }}
+                                    title="Plants whose fertilizing schedule is due — combine with another tag"
+                                >
+                                    #needs_fertilizer
+                                    <span className="hashtag-count">{plantsNeedingFertilizer}</span>
+                                </span>
+                            )}
+                            {(toxicPlants > 0 || careFilter === "toxic") && (
+                                <span
+                                    className={`hashtag hashtag-toxic ${careFilter === "toxic" && selectedTagId !== -1 ? "active" : ""}`}
+                                    onClick={() => {
+                                        if (selectedTagId === -1) setSelectedTagId(null);
+                                        setCareFilter(careFilter === "toxic" && selectedTagId !== -1 ? null : "toxic");
+                                    }}
+                                    title="Plants marked toxic to pets or people — combine with another tag"
+                                >
+                                    #toxic
+                                    <span className="hashtag-count">{toxicPlants}</span>
                                 </span>
                             )}
                             <span

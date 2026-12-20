@@ -7,6 +7,7 @@ import {
     generatePlantDescription,
     waterPlant,
     fertilizePlant,
+    snoozeWatering,
     identifyPlant,
     uploadPlantImage,
     assignTagToPlant,
@@ -62,6 +63,7 @@ import {
     faArrowUpRightFromSquare,
     faChevronDown,
     faChevronUp,
+    faClock,
 } from "@fortawesome/free-solid-svg-icons";
 import EditableDiv from "../components/EditableDiv";
 import "../styles/plantDetails.css";
@@ -76,7 +78,19 @@ import { useConfig } from "../context/ConfigContext";
 import { setOverlayOpen } from "../services/overlayControl";
 import Skeleton from "react-loading-skeleton";
 import "react-loading-skeleton/dist/skeleton.css";
-import { formatWateringDue, getWateringStatus, wateringBadgeVariant } from "../services/wateringSchedule";
+import {
+    formatFertilizingDue,
+    formatWateringDue,
+    getFertilizingStatus,
+    getWateringStatus,
+    wateringBadgeVariant,
+} from "../services/wateringSchedule";
+import {
+    FertilizingSchedule,
+    ToxicityBadges,
+    ToxicitySection,
+    WinterIntervalRow,
+} from "../components/CareScheduleFields";
 import {
     WATERING_AMOUNTS,
     WateringAmount,
@@ -377,6 +391,8 @@ export default function PlantDetails() {
                     // local time put it an hour off.
                     last_watered: DateTime.fromISO(at, { zone: timezone }).toISO() as unknown as Date,
                     waterings: [...(plant.waterings || []), newWatering],
+                    // Watering ends a "still moist" postponement (the server clears it too).
+                    watering_snoozed_until: null,
                 });
             }
 
@@ -387,6 +403,20 @@ export default function PlantDetails() {
             loadActivities();
         } catch (error) {
             toast.error((error as Error).message || "Failed to log watering.");
+        }
+    };
+
+    // "Soil still moist": ask again in `days` days (0 = undo).
+    const handleSnoozeWatering = async (days: number) => {
+        if (!plant) return;
+        try {
+            const updated = await snoozeWatering(plant.id, days);
+            setPlant({ ...plant, watering_snoozed_until: updated.watering_snoozed_until ?? null });
+            toast.success(
+                days ? (days === 1 ? "OK, asking again tomorrow" : `OK, asking again in ${days} days`) : "Due again",
+            );
+        } catch (err) {
+            toast.error((err as Error).message);
         }
     };
 
@@ -452,6 +482,7 @@ export default function PlantDetails() {
                           description: result.description,
                           watering_interval_days: result.watering_interval_days,
                           watering_amount: result.watering_amount,
+                          ...result.filled,
                       }
                     : current,
             );
@@ -468,10 +499,17 @@ export default function PlantDetails() {
             if (result.watering_amount_applied && suggestedAmount) {
                 parts.push(`Amount: ${suggestedAmount}, set from it.`);
             } else if (suggestedAmount && result.suggested_watering_amount !== result.watering_amount) {
-                parts.push(
-                    `It suggests ${suggestedAmount} water; your ${amountWords(result.watering_amount)} stays.`,
-                );
+                parts.push(`It suggests ${suggestedAmount} water; your ${amountWords(result.watering_amount)} stays.`);
             }
+            const filled = result.filled ?? {};
+            if (filled.winter_watering_interval_days) {
+                parts.push(`In winter every ${filled.winter_watering_interval_days} days.`);
+            }
+            if (filled.fertilizing_interval_days) {
+                parts.push(`Fertilize every ${filled.fertilizing_interval_days} days.`);
+            }
+            const toxicTo = [filled.toxic_to_pets && "pets", filled.toxic_to_people && "people"].filter(Boolean);
+            if (toxicTo.length) parts.push(`Marked toxic to ${toxicTo.join(" and ")}.`);
             toast.success(["Description saved.", ...parts].join(" "));
         } catch (error) {
             toast.error((error as Error).message || "Failed to generate description.");
@@ -843,6 +881,9 @@ export default function PlantDetails() {
         }
     };
 
+    const mergePlant = (changes: Partial<Plant>) =>
+        setPlant((current) => (current ? { ...current, ...changes } : current));
+
     const handleSaveWateringAmount = async (value: string) => {
         if (!plant) return;
         const amount = isWateringAmount(value) ? value : null;
@@ -1202,15 +1243,40 @@ export default function PlantDetails() {
                             )}
                         <span className="plant-information-names plant-status-line">
                             {(() => {
-                                const status = plant.is_archived ? null : getWateringStatus(plant, timezone);
+                                if (plant.is_archived) return null;
+                                const status = getWateringStatus(plant, timezone);
+                                const fertilizing = getFertilizingStatus(plant, timezone);
                                 return (
-                                    status && (
-                                        <span
-                                            className={`watering-badge watering-badge--${wateringBadgeVariant(status)}`}
-                                        >
-                                            {formatWateringDue(status)}
-                                        </span>
-                                    )
+                                    <>
+                                        {status && (
+                                            <span
+                                                className={`watering-badge watering-badge--${wateringBadgeVariant(status)}`}
+                                            >
+                                                {formatWateringDue(status)}
+                                            </span>
+                                        )}
+                                        {status?.snoozed && (
+                                            <span className="plant-snoozed">
+                                                Postponed: soil still moist
+                                                {isLoggedIn && (
+                                                    <button
+                                                        type="button"
+                                                        className="link-button"
+                                                        onClick={() => handleSnoozeWatering(0)}
+                                                    >
+                                                        Undo
+                                                    </button>
+                                                )}
+                                            </span>
+                                        )}
+                                        {fertilizing?.needsFertilizer && (
+                                            <span className="watering-badge watering-badge--fertilize">
+                                                <FontAwesomeIcon icon={faSeedling} aria-hidden="true" />
+                                                {formatFertilizingDue(fertilizing)}
+                                            </span>
+                                        )}
+                                        <ToxicityBadges plant={plant} />
+                                    </>
                                 );
                             })()}
                             <span className="plant-last-watered">
@@ -1274,6 +1340,16 @@ export default function PlantDetails() {
                                         <FontAwesomeIcon icon={faDroplet} />{" "}
                                         {showWaterTime ? "Log watering" : "Water now"}
                                     </button>
+                                    {getWateringStatus(plant, timezone)?.needsWater && !showWaterTime && (
+                                        <button
+                                            type="button"
+                                            className="plant-snooze-btn"
+                                            onClick={() => handleSnoozeWatering(1)}
+                                        >
+                                            <FontAwesomeIcon icon={faClock} aria-hidden="true" /> Soil still moist? Ask
+                                            tomorrow
+                                        </button>
+                                    )}
                                     <details
                                         className="plant-water-earlier"
                                         open={showWaterTime}
@@ -1303,7 +1379,9 @@ export default function PlantDetails() {
                                             <select
                                                 value={waterAmount}
                                                 onChange={(e) =>
-                                                    setWaterAmount(isWateringAmount(e.target.value) ? e.target.value : "")
+                                                    setWaterAmount(
+                                                        isWateringAmount(e.target.value) ? e.target.value : "",
+                                                    )
                                                 }
                                             >
                                                 <option value="">
@@ -1589,7 +1667,18 @@ export default function PlantDetails() {
                                     ? amountHint(plant.watering_amount)
                                     : "How much it gets each time: some plants want a sip, others a soak."}
                             </small>
+                            {plant.watering_interval_days ? (
+                                <WinterIntervalRow plant={plant} disabled={!isLoggedIn} onSaved={mergePlant} />
+                            ) : null}
                         </div>
+                    )}
+
+                    {!plant.is_archived && (
+                        <FertilizingSchedule plant={plant} disabled={!isLoggedIn} onSaved={mergePlant} />
+                    )}
+
+                    {!plant.is_archived && (
+                        <ToxicitySection plant={plant} disabled={!isLoggedIn} onSaved={mergePlant} />
                     )}
 
                     {!plant.is_archived && (

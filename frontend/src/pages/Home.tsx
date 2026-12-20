@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { DateTime } from "luxon";
 import { Plant } from "../types/Plant";
-import { fetchPlants, waterPlant } from "../services/PlantService";
+import { fertilizePlant, fetchPlants, snoozeWatering, waterPlant } from "../services/PlantService";
 import { fetchStatistics } from "../services/StatisticService";
 import { extractErrorMessage } from "../services/apiClient";
 import {
+    formatFertilizingDue,
     formatWateringDue,
+    getFertilizingStatus,
     getWateringStatus,
     wateringBadgeVariant,
     WateringStatus,
@@ -19,7 +21,7 @@ import { useConfig } from "../context/ConfigContext";
 import { useAuth } from "../context/AuthContext";
 import { useShare } from "../context/ShareContext";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faDroplet } from "@fortawesome/free-solid-svg-icons";
+import { faClock, faDroplet, faSeedling } from "@fortawesome/free-solid-svg-icons";
 import { HomeAreas, HomeLately, HomeReminders, HomeRhythm } from "../components/HomeExtras";
 import { relativeDay } from "../services/dates";
 import { useUiPreferences } from "../hooks/useUiPreferences";
@@ -58,6 +60,7 @@ export default function Home() {
     const [plants, setPlants] = useState<Plant[]>([]);
     const [loadingPlants, setLoadingPlants] = useState(true);
     const [watering, setWatering] = useState<Set<number>>(() => new Set());
+    const [fertilizing, setFertilizing] = useState<Set<number>>(() => new Set());
     const [overview, setOverview] = useState<HomeOverview>({
         active: 0,
         identified: 0,
@@ -102,6 +105,11 @@ export default function Home() {
         .sort((a, b) => a.status.daysUntilDue - b.status.daysUntilDue);
     const due = scheduled.filter((entry) => entry.status.needsWater);
     const comingUp = scheduled.filter((entry) => !entry.status.needsWater).slice(0, COMING_UP);
+    // Fertilizer due (paused in winter unless the plant says otherwise), most overdue first.
+    const fertilize = plants
+        .map((plant) => ({ plant, status: getFertilizingStatus(plant, timezone) }))
+        .filter((entry) => entry.status?.needsFertilizer)
+        .sort((a, b) => (a.status?.daysUntilDue ?? 0) - (b.status?.daysUntilDue ?? 0));
     const recent = plants
         .filter((plant) => plant.images?.length)
         .map((plant) => ({ plant, at: Math.max(...plant.images.map((img) => new Date(img.uploaded_at).getTime())) }))
@@ -128,6 +136,41 @@ export default function Home() {
             toast.error(extractErrorMessage(err, "Failed to water plants."));
         } finally {
             setWatering((current) => new Set([...current].filter((id) => !plantIds.includes(id))));
+        }
+    };
+
+    // "Soil still moist": the row moves to Coming up as due tomorrow.
+    const handleSnooze = async (plant: Plant) => {
+        setWatering((current) => new Set([...current, plant.id]));
+        try {
+            const updated = await snoozeWatering(plant.id, 1);
+            setPlants((current) =>
+                current.map((p) =>
+                    p.id === plant.id ? { ...p, watering_snoozed_until: updated.watering_snoozed_until ?? null } : p,
+                ),
+            );
+            toast.info(`${plant.name}: asking again tomorrow`);
+        } catch (err) {
+            toast.error(extractErrorMessage(err, "Couldn't postpone the watering."));
+        } finally {
+            setWatering((current) => new Set([...current].filter((id) => id !== plant.id)));
+        }
+    };
+
+    const handleFertilize = async (plant: Plant) => {
+        const nowUTC = DateTime.now().toUTC().toISO({ includeOffset: false });
+        const nowLocal = DateTime.now().setZone(timezone).toISO({ includeOffset: false });
+        setFertilizing((current) => new Set([...current, plant.id]));
+        try {
+            await fertilizePlant(plant.id, { fertilized_at: nowUTC ?? undefined });
+            setPlants((current) =>
+                current.map((p) => (p.id === plant.id ? { ...p, last_fertilized: nowLocal as unknown as Date } : p)),
+            );
+            setOverview((current) => ({ ...current, totalFertilizings: current.totalFertilizings + 1 }));
+        } catch (err) {
+            toast.error(extractErrorMessage(err, "Failed to log fertilizing."));
+        } finally {
+            setFertilizing((current) => new Set([...current].filter((id) => id !== plant.id)));
         }
     };
 
@@ -221,15 +264,28 @@ export default function Home() {
                                                 <WaterAmount amount={plant.watering_amount} />
                                             </span>
                                             {canWater && (
-                                                <button
-                                                    type="button"
-                                                    className="home-due-water"
-                                                    onClick={() => handleWater([plant.id])}
-                                                    disabled={watering.has(plant.id)}
-                                                    aria-label={`Water ${plant.name}`}
-                                                >
-                                                    <FontAwesomeIcon icon={faDroplet} /> Water
-                                                </button>
+                                                <span className="home-due-actions">
+                                                    <button
+                                                        type="button"
+                                                        className="home-due-later"
+                                                        onClick={() => handleSnooze(plant)}
+                                                        disabled={watering.has(plant.id)}
+                                                        aria-label={`Soil of ${plant.name} still moist: ask tomorrow`}
+                                                        title="Soil still moist? Ask tomorrow"
+                                                    >
+                                                        <FontAwesomeIcon icon={faClock} />
+                                                        <span className="home-due-later-text">Tomorrow</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="home-due-water"
+                                                        onClick={() => handleWater([plant.id])}
+                                                        disabled={watering.has(plant.id)}
+                                                        aria-label={`Water ${plant.name}`}
+                                                    >
+                                                        <FontAwesomeIcon icon={faDroplet} /> Water
+                                                    </button>
+                                                </span>
                                             )}
                                         </li>
                                     );
@@ -245,6 +301,40 @@ export default function Home() {
                                 <Link to="/plants">Open my plants</Link>
                             </div>
                         )}
+                        {!loadingPlants && fertilize.length > 0 && (
+                            <section className="home-fertilize" aria-labelledby="home-fertilize">
+                                <h2 id="home-fertilize">
+                                    <FontAwesomeIcon icon={faSeedling} aria-hidden="true" /> Fertilizer due
+                                </h2>
+                                <ul className="home-due-list">
+                                    {fertilize.map(({ plant, status }) => (
+                                        <li key={plant.id} className="home-due-row home-fertilize-row">
+                                            <Link to={`/plant/${plant.id}`} className="home-due-plant">
+                                                <span className="home-due-names">
+                                                    <span className="home-due-name">{plant.name}</span>
+                                                    {status && (
+                                                        <span className="home-due-species">
+                                                            {formatFertilizingDue(status)}
+                                                        </span>
+                                                    )}
+                                                </span>
+                                            </Link>
+                                            {canWater && (
+                                                <button
+                                                    type="button"
+                                                    className="home-fertilize-btn"
+                                                    onClick={() => handleFertilize(plant)}
+                                                    disabled={fertilizing.has(plant.id)}
+                                                    aria-label={`Fertilize ${plant.name}`}
+                                                >
+                                                    <FontAwesomeIcon icon={faSeedling} /> Fertilize
+                                                </button>
+                                            )}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </section>
+                        )}
                     </div>
 
                     {hasSide && (
@@ -256,6 +346,13 @@ export default function Home() {
                                         {comingUp.map(({ plant, status }) => (
                                             <li key={plant.id}>
                                                 <Link to={`/plant/${plant.id}`}>{plant.name}</Link>
+                                                {status.snoozed && (
+                                                    <FontAwesomeIcon
+                                                        icon={faClock}
+                                                        className="home-when-snoozed"
+                                                        title="Postponed: soil still moist"
+                                                    />
+                                                )}
                                                 <span
                                                     className={`home-when home-when--${wateringBadgeVariant(status)}`}
                                                 >

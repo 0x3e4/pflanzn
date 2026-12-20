@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field, field_serializer, field_validator
@@ -74,6 +74,11 @@ class PlantCreate(BaseModel):
     weather_config_id: Optional[int] = None
     watering_interval_days: Optional[int] = Field(None, ge=1, le=365)
     watering_amount: Optional[WateringAmount] = None
+    winter_watering_interval_days: Optional[int] = Field(None, ge=1, le=365)
+    fertilizing_interval_days: Optional[int] = Field(None, ge=1, le=365)
+    fertilize_in_winter: Optional[bool] = None
+    toxic_to_pets: Optional[bool] = None
+    toxic_to_people: Optional[bool] = None
 
 class PlantUpdate(BaseModel):
     name: Optional[str] = None
@@ -85,6 +90,11 @@ class PlantUpdate(BaseModel):
     weather_config_id: Optional[int] = None
     watering_interval_days: Optional[int] = Field(None, ge=1, le=365)
     watering_amount: Optional[WateringAmount] = None
+    winter_watering_interval_days: Optional[int] = Field(None, ge=1, le=365)
+    fertilizing_interval_days: Optional[int] = Field(None, ge=1, le=365)
+    fertilize_in_winter: Optional[bool] = None
+    toxic_to_pets: Optional[bool] = None
+    toxic_to_people: Optional[bool] = None
 
 class PlantImageResponse(BaseModel):
     id: int
@@ -107,6 +117,11 @@ class PlantWateringCreate(BaseModel):
     watered_at: Optional[datetime] = None
     # Left out: the plant's usual amount (if it has one)
     amount: Optional[WateringAmount] = None
+
+class WateringSnooze(BaseModel):
+    # "Soil still moist": ask again in this many days; 0 clears the snooze
+    days: int = Field(1, ge=0, le=14)
+
 
 class PlantWateringResponse(BaseModel):
     id: int
@@ -213,6 +228,12 @@ class PlantResponse(BaseModel):
     weather_config_id: Optional[int] = None
     watering_interval_days: Optional[int] = None
     watering_amount: Optional[str] = None
+    winter_watering_interval_days: Optional[int] = None
+    watering_snoozed_until: Optional[date] = None
+    fertilizing_interval_days: Optional[int] = None
+    fertilize_in_winter: Optional[bool] = None
+    toxic_to_pets: Optional[bool] = None
+    toxic_to_people: Optional[bool] = None
     # Only in GET /plants/?summary=true, where the lists above are left out.
     watering_count: Optional[int] = None
     fertilizing_count: Optional[int] = None
@@ -494,6 +515,8 @@ class AppConfigResponse(BaseModel):
     mcp_auth: str
     mcp_login: str
     floor_plans_enabled: bool
+    # Winter for the watering and fertilizing schedules: first and last month, 1..12
+    winter_months: List[int] = [11, 2]
     domain: str
     oidc_name: str
 
@@ -543,6 +566,8 @@ class AppSettingsResponse(BaseModel):
     notify_weather: bool
     notify_frost: NotifyFrost
     notify_language: NotifyLanguage
+    winter_start_month: int
+    winter_end_month: int
 
 
 class AppSettingsUpdate(BaseModel):
@@ -556,6 +581,8 @@ class AppSettingsUpdate(BaseModel):
     notify_weather: Optional[bool] = None
     notify_frost: Optional[NotifyFrost] = None
     notify_language: Optional[NotifyLanguage] = None
+    winter_start_month: Optional[int] = Field(None, ge=1, le=12)
+    winter_end_month: Optional[int] = Field(None, ge=1, le=12)
 
 
 class FloorPlanPlacement(BaseModel):

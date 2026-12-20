@@ -9,6 +9,10 @@ description and a timeline of everything that happened to it.
 
 The home page answers one question: **what needs water today?** It lists every plant whose
 schedule is due, each with its own *Water* button, and *Water all* waters the whole list in one go.
+The clock button beside *Water* (*Tomorrow*) is for soil that is still moist: the plant moves to
+*Coming up* as due tomorrow (see [Still moist?](#still-moist-ask-tomorrow)). Below the list,
+**Fertilizer due** lists the plants whose [fertilizing schedule](#fertilizing-schedule) is due,
+each with a *Fertilize* button.
 Beside each plant is how overdue it is and, when the plant has one, its usual
 [amount](#how-much-water): one to three drops (*A little*, *Moderate*, *Plenty*). Next to it, *Coming up* shows the plants due next. Below are the collection figures and the most
 recently photographed plants, and then three blocks:
@@ -58,13 +62,51 @@ daily [notification](../notifications.md). Every watering you log keeps the amou
 *Water now* records the plant's usual amount, and *Watered earlier or a different amount?* lets you
 pick another one for this time. The feed then reads "Plant was watered a little".
 
+### Winter interval
+
+Most houseplants drink much less in winter. Once a plant has an interval, **In winter every N days**
+gives it a second one for the winter months (November to February unless an admin
+[changed them](../manage.md#winter-months)). In those months the due date, the badge, the home page,
+the daily notification and the MCP tools all use the winter interval; leave it empty and the plant
+keeps one interval all year.
+
+### Still moist? Ask tomorrow
+
+Not every due plant needs water: the soil can still be moist. When a plant is due, **Soil still
+moist? Ask tomorrow** under *Water now* (or the clock button on the home page) postpones it to
+tomorrow without logging a watering. The plant page shows *Postponed: soil still moist* with an
+*Undo*, and the next watering ends the postponement.
+
+## Fertilizing schedule
+
+**Fertilize every N days** puts a plant on a fertilizing schedule, counted from the last time it
+was fertilized (a plant that never was is due right away). A due plant gets a green *Fertilize
+today* badge, shows up under *Fertilizer due* on the home page and under the automatic
+**`#needs_fertilizer`** filter on the plants list, and is named in the daily
+[notification](../notifications.md).
+
+Fertilizing pauses in the winter months, when most plants rest: the schedule then reads *Fertilizer
+paused for winter*. Tick **Also in winter** for plants that keep growing, like those under a grow
+light.
+
+## Toxicity
+
+**Toxicity** records whether a plant is toxic to **pets** and to **people** when eaten or chewed:
+*Toxic*, *Safe* or *Not known*. A toxic plant gets a red-outlined badge on its page (*Toxic to
+pets*), and the automatic **`#toxic`** filter on the plants list shows every such plant, handy
+before a cat or a toddler moves in. Generating the description with AI fills in what is not set
+yet; check it for your plant, since species and varieties differ.
+
 ## Logging care
 
 On a plant's page:
 
 - **Water now** logs a watering for this moment, with the plant's usual amount. *Watered earlier or
   a different amount?* logs one in the past, or with another [amount](#how-much-water).
-- The **watering schedule** fields set or clear the interval ("Water every N days") and the amount.
+- The **watering schedule** fields set or clear the interval ("Water every N days"), the amount and
+  a [winter interval](#winter-interval).
+- The **fertilizing schedule** sets how often it gets fertilizer (see [below](#fertilizing-schedule)).
+- **Toxicity** notes whether the plant is [toxic to pets or people](#toxicity).
 - **Environment**: *Outdoor plant*, *Reaches rain* and the *Weather zone* decide whether
   [rain and snow count as watering](#rain-counts-as-watering).
 - **Fertilize** logs fertilizing.
@@ -110,7 +152,8 @@ of a plant's page; Manage → Tags renames and deletes them.
 
 The plants list:
 
-- **Filters** by tag (the chips at the top, `#needs_water` and `#archive` included) and **searches**
+- **Filters** by tag (the chips at the top, `#needs_water`, `#needs_fertilizer`, `#toxic` and
+  `#archive` included) and **searches**
   by name, or by species after a click on the switch next to the search box.
 - **Sorts** by last watered, next watering, latest photo or id, either way round.
 - **Shows** a photo grid, a compact list or, with [floor plans](locations.md#floor-plans) on, the

@@ -183,3 +183,65 @@
         padding: 12px 10px;
     }
 }
+
+/* Winter months for the schedules, above the waterings table. */
+.winter-months {
+    margin: 0 0 20px;
+    padding: 14px 16px;
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    background: var(--card-background);
+}
+
+.winter-months h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 6px;
+    font-size: 1rem;
+}
+
+.winter-months p {
+    margin: 0 0 12px;
+    color: var(--muted-text-color);
+    font-size: 0.9rem;
+}
+
+.winter-months-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+}
+
+.winter-months-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9rem;
+}
+
+.winter-months-field select {
+    min-height: 40px;
+    padding: 6px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--secondary-background-color);
+    color: var(--text-color);
+    font: inherit;
+}
+
+@media (max-width: 600px) {
+    .winter-months-row {
+        flex-direction: column;
+    }
+
+    .winter-months-field {
+        justify-content: space-between;
+    }
+
+    .winter-months-field select {
+        flex: 1;
+        max-width: 70%;
+        min-height: 44px;
+    }
+}

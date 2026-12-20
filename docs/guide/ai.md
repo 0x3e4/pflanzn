@@ -33,10 +33,12 @@ With no description yet, a plant offers two ways to get one:
   description covering habitat, appearance, care and one interesting fact, in `LLM_LANGUAGE`.
 
 A generated description also suggests the **watering interval** and the
-[amount per watering](plants.md#how-much-water). If the plant has none yet, Pflanzn sets them right
-away, so the plant joins the watering schedule. What you set yourself is never changed; the message
+[amount per watering](plants.md#how-much-water), a [winter interval](plants.md#winter-interval), a
+[fertilizing interval](plants.md#fertilizing-schedule) and whether the plant is
+[toxic to pets or people](plants.md#toxicity). If the plant has none of them yet, Pflanzn sets them
+right away, so the plant joins the schedules. What you set yourself is never changed; the message
 then just names the suggestion. Care advice knows the amount too, and how much each recent watering
-was.
+was, as well as the season, the winter interval, the fertilizing schedule and the toxicity.
 
 ## Care advice
 

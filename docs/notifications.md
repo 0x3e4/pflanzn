@@ -39,7 +39,11 @@ Admins choose under **Manage → Integrations**:
   [amount](guide/plants.md#how-much-water) ("Fern (today, plenty of water)"). Up to ten plants each
   get a link to their page right below, so one tap opens it; a longer list only links the whole
   *needs water* list, to keep the message short. Links need `DOMAIN`. Plants without a schedule,
-  and archived ones, never count. Nothing is sent when no plant is due.
+  and archived ones, never count. In the winter months the [winter interval](guide/plants.md#winter-interval)
+  counts, and a plant [postponed](guide/plants.md#still-moist-ask-tomorrow) because its soil was still
+  moist waits until the day it was postponed to. The same message names the plants due for
+  [fertilizer](guide/plants.md#fertilizing-schedule) ("Fertilizer due: Monstera, Ficus"); on a day
+  when only fertilizer is due, that is the whole message. Nothing is sent when nothing is due.
 - **Frost or heat ahead for outdoor plants.** The [weather check](guide/plants.md#rain-counts-as-watering)
   looks 24 hours ahead. When it expects 0 °C or below, or 30 °C or more, each weather zone with
   outdoor plants gets a warning: "Frost ahead: down to −3 °C (27 °F) in Graz", the outdoor plants
