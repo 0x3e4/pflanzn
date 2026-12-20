@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Home page: the status of a plant that needs water is a calmer, tinted chip (an overdue one has a ringed dot). Beneath it is the plant's usual amount per watering as one to three drops and its name, rather than in small print after the species.
 
 ### Fixed
+- Home page on a phone: a long status ("Overdue 3 days") no longer runs under the buttons of its row; the status line now takes the whole width under the plant's name.
 
 ### Security
 - Frontend: vite 8.3.7 (build only, nothing of it ships in the image) and react-router 7.18.7 (part of the app). minimatch 11.0.13 through the pnpm override, build and tests only.

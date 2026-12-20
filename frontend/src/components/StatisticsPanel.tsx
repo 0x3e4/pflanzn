@@ -540,7 +540,7 @@ export default function StatisticsPanel() {
             if (!status) counts.none += 1;
             else if (status.daysUntilDue < 0) counts.overdue += 1;
             else if (status.daysUntilDue === 0) counts.today += 1;
-            else if (status.daysUntilDue === 1) counts.soon += 1;
+            else if (status.daysUntilDue === 1 && status.sensor !== "moist") counts.soon += 1;
             else counts.ok += 1;
         });
         return [

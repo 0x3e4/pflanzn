@@ -725,9 +725,10 @@
     .home-due-row {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
+        /* The status gets the whole width under the name: chip, moisture and amount fit in one line. */
         grid-template-areas:
             "plant water"
-            "badge water";
+            "badge badge";
         column-gap: 12px;
         row-gap: 4px;
         padding: 12px;
@@ -744,7 +745,8 @@
         flex-wrap: wrap;
         align-items: center;
         justify-self: start;
-        gap: 4px 12px;
+        gap: 4px 10px;
+        min-width: 0;
         margin-left: 64px;
     }
 

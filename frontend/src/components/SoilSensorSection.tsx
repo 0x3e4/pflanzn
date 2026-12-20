@@ -19,7 +19,7 @@ const SENSOR_FIELDS = ["sensor_id", "moisture_min", "moisture", "moisture_at"] a
 
 const agoLabel = (iso: string): string => {
     const at = DateTime.fromISO(iso, { zone: "utc" });
-    return at.isValid ? (at.toRelative() ?? "") : "";
+    return at.isValid ? (at.setLocale("en").toRelative() ?? "") : "";
 };
 
 /** 7 days of moisture as a small line, the threshold dashed. */
@@ -58,7 +58,7 @@ export const MoistureSparkline = ({
                 <polyline className="soil-sparkline-line" points={line} vectorEffect="non-scaling-stroke" />
             </svg>
             <figcaption>
-                <span>{DateTime.fromMillis(first).toRelative()}</span>
+                <span>{DateTime.fromMillis(first).setLocale("en").toRelative()}</span>
                 <span>
                     {Math.round(low)}–{Math.round(high)} %
                 </span>
