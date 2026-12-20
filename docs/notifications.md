@@ -36,13 +36,24 @@ Admins choose under **Manage → Integrations**:
   backend was down, or notifications were off) are skipped rather than sent long after the fact.
 - **Plants that need water, every day at** a time you pick (08:00 by default, in `TZ`). One message
   lists every plant whose watering schedule says *today* or *overdue*, most overdue first, with its
-  [amount](guide/plants.md#how-much-water) ("Fern (today, plenty of water)"). Plants without a
-  schedule, and archived ones, never count. Nothing is sent when no plant is due.
+  [amount](guide/plants.md#how-much-water) ("Fern (today, plenty of water)"). Up to ten plants each
+  get a link to their page right below, so one tap opens it; a longer list only links the whole
+  *needs water* list, to keep the message short. Links need `DOMAIN`. Plants without a schedule,
+  and archived ones, never count. Nothing is sent when no plant is due.
 - **Frost or heat ahead for outdoor plants.** The [weather check](guide/plants.md#rain-counts-as-watering)
   looks 24 hours ahead. When it expects 0 °C or below, or 30 °C or more, each weather zone with
   outdoor plants gets a warning: "Frost ahead: down to −3 °C (27 °F) in Graz", the outdoor plants
   there, and what to do. At most one frost and one heat warning per zone and day, only between 07:00
   and 22:00. Needs `WEATHER_ENABLED=true`.
+- **Frost warnings** choose how often frost is worth a message:
+    - *When a cold spell starts* (the default): one warning on the first frosty day, then quiet for
+      as long as frost keeps coming back. Only after three days without frost in the forecast does
+      the next frost count as a new spell. In winter, or where it freezes for weeks, that is one
+      message instead of one a day.
+    - *Every frosty day*: a warning each day frost is ahead.
+    - *Never*: no frost warnings; heat warnings still come.
+- **Language**: every message in English or German. *Automatic* follows `LOCALE` (`de-AT` →
+  German). It is one setting for everyone, since all messages go to the same Apprise target.
 
 *Send a test* sends the digest as it would look right now, or a short test message when nothing is
 due. If it fails, the error says why (Apprise unreachable, or the HTTP status it answered).

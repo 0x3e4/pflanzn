@@ -117,13 +117,41 @@ class TestWateringDigest:
         title, _ = notifications.watering_digest_text([(SimpleNamespace(name="Fern", watering_amount=None), 1)])
         assert title == "1 plant needs water"
 
+    def test_links_each_plant_in_a_short_list(self):
+        due = [(SimpleNamespace(id=3, name="Fern", watering_amount=None), 0),
+               (SimpleNamespace(id=9, name="Ivy", watering_amount=None), 1)]
+        with patch.object(settings, "DOMAIN", "https://plants.example"):
+            _, body = notifications.watering_digest_text(due)
+        assert body == (
+            "• Fern (today)\n  https://plants.example/plant/3\n"
+            "• Ivy (1 day overdue)\n  https://plants.example/plant/9\n"
+            "\nhttps://plants.example/plants?needs_water=1"
+        )
+
+    def test_a_long_list_only_links_the_whole_list(self):
+        due = [(SimpleNamespace(id=i, name=f"P{i}", watering_amount=None), 0)
+               for i in range(notifications.DIGEST_LINKS_MAX + 1)]
+        with patch.object(settings, "DOMAIN", "https://plants.example"):
+            _, body = notifications.watering_digest_text(due)
+        assert "/plant/" not in body
+        assert body.endswith("\nhttps://plants.example/plants?needs_water=1")
+
+    def test_german(self):
+        due = [(SimpleNamespace(id=3, name="Farn", watering_amount="plenty"), 2),
+               (SimpleNamespace(id=4, name="Aloe", watering_amount="little"), 0)]
+        with patch.object(settings, "DOMAIN", ""):
+            title, body = notifications.watering_digest_text(due, "de")
+        assert title == "2 Pflanzen brauchen Wasser"
+        assert body == "• Farn (2 Tage überfällig, viel Wasser)\n• Aloe (heute, wenig Wasser)"
+        assert notifications.watering_digest_text(due[:1], "de")[0] == "1 Pflanze braucht Wasser"
+
     def _settings(self, values):
         return patch("app.services.notifications.app_settings.get_setting", side_effect=lambda db, k: values[k])
 
     def test_not_before_the_set_time_and_once_a_day(self):
         redis = MagicMock()
         redis.set.side_effect = [True, False]
-        values = {"notify_watering": True, "notify_watering_time": "08:00"}
+        values = {"notify_watering": True, "notify_watering_time": "08:00", "notify_language": "auto"}
         due = [(SimpleNamespace(name="Fern", watering_amount=None), 0)]
         local = notifications.LOCAL_TZ
         early = datetime(2026, 11, 16, 7, 59, tzinfo=local)
@@ -142,6 +170,31 @@ class TestWateringDigest:
              patch("app.services.notifications.send") as send:
             assert notifications.send_watering_digest(MagicMock()) is False
         send.assert_not_called()
+
+
+class TestLanguage:
+    def _language(self, chosen, locale):
+        with patch("app.services.notifications.app_settings.get_setting", return_value=chosen), \
+             patch.object(settings, "LOCALE", locale):
+            return notifications.language(MagicMock())
+
+    def test_auto_follows_the_locale(self):
+        assert self._language("auto", "de-AT") == "de"
+        assert self._language("auto", "en-US") == "en"
+        # a language without texts falls back to English
+        assert self._language("auto", "fr-FR") == "en"
+
+    def test_a_chosen_language_wins(self):
+        assert self._language("en", "de-AT") == "en"
+        assert self._language("de", "en-US") == "de"
+
+    def test_reminder_title_is_translated(self):
+        db = TestReminders()._db([TestReminders()._note()])
+        with patch("app.services.notifications.language", return_value="de"), \
+             patch.object(settings, "DOMAIN", ""), \
+             patch("app.services.notifications.send") as send:
+            notifications.send_due_reminders(db)
+        assert send.call_args.args[0] == "Erinnerung: Fern"
 
 
 class TestReminderSchema:
@@ -267,11 +320,12 @@ class TestWeatherWarnings:
         # 0 °C is frost; -0.4 is printed as 0, not "-0"
         assert notifications.weather_warnings(self._log(-0.4))[0][1] == "Frost ahead: down to 0 °C (31 °F)"
 
-    def _send(self, now, plants, redis=None, notify_weather=True):
+    def _send(self, now, plants, redis=None, notify_weather=True, frost="daily", lang="en", spell=None):
         config = SimpleNamespace(id=4, city_name="Graz")
-        redis = redis or MagicMock(**{"set.return_value": True})
+        redis = redis or MagicMock(**{"set.return_value": True, "get.return_value": spell})
+        values = {"notify_weather": notify_weather, "notify_frost": frost, "notify_language": lang}
         with patch.object(notifications, "configured", return_value=True), \
-             patch("app.services.notifications.app_settings.get_setting", return_value=notify_weather), \
+             patch("app.services.notifications.app_settings.get_setting", side_effect=lambda db, k: values[k]), \
              patch("app.core.security.redis_client", redis), \
              patch("app.services.weather_service._zone_plants", return_value=plants), \
              patch.object(settings, "DOMAIN", ""), \
@@ -291,6 +345,46 @@ class TestWeatherWarnings:
         assert send.call_args_list[1].args[0].startswith("Heat ahead: up to 31 °C")
         keys = [c.args[0] for c in redis.set.call_args_list]
         assert keys == ["pflanzn:notify:weather:4:frost:2026-12-09", "pflanzn:notify:weather:4:heat:2026-12-09"]
+
+    def test_german(self):
+        now = datetime(2026, 12, 9, 15, 0, tzinfo=notifications.LOCAL_TZ)
+        _, send, _ = self._send(now, [SimpleNamespace(name="Basilikum")], lang="de")
+        title, body = send.call_args_list[0].args
+        assert title == "Frost in Sicht: bis −3 °C (27 °F) in Graz"
+        assert body.startswith("Pflanzen im Freien dort: Basilikum.\nEmpfindliche Pflanzen")
+
+    def test_a_cold_spell_warns_on_its_first_day_only(self):
+        now = datetime(2026, 12, 9, 15, 0, tzinfo=notifications.LOCAL_TZ)
+        plants = [SimpleNamespace(name="Basil")]
+        spell_key = "pflanzn:notify:weather:4:frost-spell"
+        gap = notifications.FROST_SPELL_GAP_DAYS * 24 * 3600
+
+        # First frost: warned, and the spell is marked as warned for the next days.
+        count, send, redis = self._send(now, plants, frost="spell")
+        assert count == 2
+        assert "no more frost warnings" in send.call_args_list[0].args[1]
+        sets = [(c.args, c.kwargs) for c in redis.set.call_args_list]
+        assert ((spell_key, "seen"), {"ex": gap}) in sets
+        assert ((spell_key, "warned"), {"ex": gap}) in sets
+
+        # Next day, still frosty: no frost warning, the heat one still comes; the spell goes on.
+        count, send, redis = self._send(now + timedelta(days=1), plants, frost="spell", spell=b"warned")
+        assert count == 1
+        assert send.call_args.args[0].startswith("Heat ahead")
+        assert ((spell_key, "warned"), {"ex": gap}) in [(c.args, c.kwargs) for c in redis.set.call_args_list]
+
+        # Frost seen at night but not warned yet: the morning still warns.
+        count, send, _ = self._send(now, plants, frost="spell", spell=b"seen")
+        assert send.call_args_list[0].args[0].startswith("Frost ahead")
+
+    def test_frost_daily_or_off(self):
+        now = datetime(2026, 12, 9, 15, 0, tzinfo=notifications.LOCAL_TZ)
+        plants = [SimpleNamespace(name="Basil")]
+        count, send, redis = self._send(now, plants, frost="daily", spell=b"warned")
+        assert count == 2  # daily ignores the spell
+        assert all(not c.args[0].endswith("frost-spell") for c in redis.set.call_args_list)
+        count, send, _ = self._send(now, plants, frost="off")
+        assert count == 1 and send.call_args.args[0].startswith("Heat ahead")
 
     def test_once_a_day_not_at_night_and_only_with_outdoor_plants(self):
         day = datetime(2026, 12, 9, 15, 0, tzinfo=notifications.LOCAL_TZ)

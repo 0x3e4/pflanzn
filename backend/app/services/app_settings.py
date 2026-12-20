@@ -23,6 +23,11 @@ SETTINGS: dict[str, tuple[type, Any]] = {
     "notify_watering_time": (str, "08:00"),
     # Frost / heat ahead for a weather zone with outdoor plants (needs the weather check).
     "notify_weather": (bool, True),
+    # Frost warnings (schemas.NotifyFrost): "spell" only at the start of a cold spell,
+    # "daily" every frosty day, "off" never (heat warnings stay).
+    "notify_frost": (str, "spell"),
+    # Language of every notification (schemas.NotifyLanguage): "auto" follows LOCALE.
+    "notify_language": (str, "auto"),
 }
 
 

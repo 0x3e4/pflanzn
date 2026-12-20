@@ -14,7 +14,11 @@ What gets sent (each switchable in Manage → Notifications):
 - the watering digest: once a day at a set time, the plants whose watering schedule
   says they are due (or overdue);
 - weather warnings: frost or heat in the next 24 hours for a weather zone with outdoor
-  plants, at most one of each per zone and day, not at night.
+  plants, at most one of each per zone and day, not at night. Frost by default only at
+  the start of a cold spell (notify_frost), so a winter doesn't send one every day.
+
+Every message goes to the same place for the whole instance, so its language is one
+setting too (notify_language; "auto" follows LOCALE).
 """
 import logging
 import re
@@ -26,7 +30,7 @@ import requests
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models import Plant, PlantNote, PlantWatering
+from app.models import WATERING_AMOUNTS, Plant, PlantNote, PlantWatering
 from app.services import app_settings
 from app.utils.time import utcnow
 
@@ -38,6 +42,71 @@ TIMEOUT_SECONDS = 15
 # backend was down) is not sent any more: a week-old "repot the fern" is noise.
 REMINDER_GRACE = timedelta(days=2)
 _TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+# Every text a notification is made of, per language. {placeholders} are filled in by _t().
+TEXTS: dict[str, dict[str, str]] = {
+    "en": {
+        "reminder_title": "Reminder: {name}",
+        "digest_title_one": "1 plant needs water",
+        "digest_title_many": "{count} plants need water",
+        "due_today": "today",
+        "overdue_one": "1 day overdue",
+        "overdue_many": "{days} days overdue",
+        "amount_little": "a little water",
+        "amount_moderate": "moderate water",
+        "amount_plenty": "plenty of water",
+        "frost_headline": "Frost ahead: down to {temp}",
+        "heat_headline": "Heat ahead: up to {temp}",
+        "warning_title": "{headline} in {where}",
+        "your_zone": "your weather zone",
+        "outdoor_plants": "Outdoor plants there: {names}.",
+        "and_more": "{names} and {count} more",
+        "frost_advice": "Bring tender plants in, or cover them and keep their pots off the cold ground.",
+        "heat_advice": "Water early in the morning and give pots shade: they dry out within a day.",
+        "frost_spell": "Until it has been frost-free for {days} days, no more frost warnings for this zone.",
+        "test_title": "Pflanzn test",
+        "test_body": "Notifications work. No plant needs water right now.",
+        "test_prefix": "Test: {title}",
+    },
+    "de": {
+        "reminder_title": "Erinnerung: {name}",
+        "digest_title_one": "1 Pflanze braucht Wasser",
+        "digest_title_many": "{count} Pflanzen brauchen Wasser",
+        "due_today": "heute",
+        "overdue_one": "1 Tag überfällig",
+        "overdue_many": "{days} Tage überfällig",
+        "amount_little": "wenig Wasser",
+        "amount_moderate": "mäßig Wasser",
+        "amount_plenty": "viel Wasser",
+        "frost_headline": "Frost in Sicht: bis {temp}",
+        "heat_headline": "Hitze in Sicht: bis {temp}",
+        "warning_title": "{headline} in {where}",
+        "your_zone": "deiner Wetterzone",
+        "outdoor_plants": "Pflanzen im Freien dort: {names}.",
+        "and_more": "{names} und {count} weitere",
+        "frost_advice": "Empfindliche Pflanzen hereinholen oder abdecken und die Töpfe vom kalten Boden heben.",
+        "heat_advice": "Früh am Morgen gießen und Töpfen Schatten geben: Sie trocknen an einem Tag aus.",
+        "frost_spell": "Bis es {days} Tage frostfrei war, kommt für diese Zone keine weitere Frostwarnung.",
+        "test_title": "Pflanzn-Test",
+        "test_body": "Benachrichtigungen funktionieren. Gerade braucht keine Pflanze Wasser.",
+        "test_prefix": "Test: {title}",
+    },
+}
+
+
+def language(db: Session) -> str:
+    """The notification language: the setting, or with "auto" the language of LOCALE."""
+    chosen = app_settings.get_setting(db, "notify_language")
+    if chosen in TEXTS:
+        return chosen
+    from_locale = (settings.LOCALE or "en").split("-")[0].split("_")[0].lower()
+    return from_locale if from_locale in TEXTS else "en"
+
+
+def _t(lang: str, key: str, **values) -> str:
+    text = TEXTS.get(lang, TEXTS["en"]).get(key) or TEXTS["en"][key]
+    return text.format(**values)
 
 
 class NotificationError(Exception):
@@ -115,6 +184,7 @@ def send_due_reminders(db: Session, now: Optional[datetime] = None) -> int:
         .all()
     )
     sent = 0
+    lang = language(db) if due else "en"
     for note in due:
         # Claim it first, so a second worker (or the next tick while this one is slow)
         # doesn't send it again.
@@ -129,7 +199,7 @@ def send_due_reminders(db: Session, now: Optional[datetime] = None) -> int:
         link = _plant_link(note.plant_id)
         body = note.note_text.strip() + (f"\n\n{link}" if link else "")
         try:
-            send(f"Reminder: {note.plant.name}", body)
+            send(_t(lang, "reminder_title", name=note.plant.name), body)
             sent += 1
         except NotificationError as e:
             logger.warning(f"Reminder {note.id} not sent: {e}")
@@ -167,19 +237,26 @@ def plants_due_for_water(db: Session) -> list[tuple[Plant, int]]:
     return due
 
 
-# How the digest names a plant's usual amount (models.WATERING_AMOUNTS)
-AMOUNT_WORDS = {"little": "a little water", "moderate": "moderate water", "plenty": "plenty of water"}
+# Up to this many plants, the digest links each one (a tap opens its page); a longer list
+# only gets the link to the whole list, so the message stays short.
+DIGEST_LINKS_MAX = 10
 
 
-def watering_digest_text(due: list[tuple[Plant, int]]) -> tuple[str, str]:
+def watering_digest_text(due: list[tuple[Plant, int]], lang: str = "en") -> tuple[str, str]:
     count = len(due)
-    title = f"{count} plant{'s' if count != 1 else ''} need{'s' if count == 1 else ''} water"
+    title = _t(lang, "digest_title_one") if count == 1 else _t(lang, "digest_title_many", count=count)
+    base = settings.public_base_url
+    link_each = bool(base) and count <= DIGEST_LINKS_MAX
     lines = []
     for plant, overdue in due:
-        when = "today" if overdue <= 0 else f"{overdue} day{'s' if overdue != 1 else ''} overdue"
-        amount = AMOUNT_WORDS.get(plant.watering_amount or "")
+        if overdue <= 0:
+            when = _t(lang, "due_today")
+        else:
+            when = _t(lang, "overdue_one") if overdue == 1 else _t(lang, "overdue_many", days=overdue)
+        amount = _t(lang, f"amount_{plant.watering_amount}") if plant.watering_amount in WATERING_AMOUNTS else None
         lines.append(f"• {plant.name} ({when}{f', {amount}' if amount else ''})")
-    base = settings.public_base_url
+        if link_each:
+            lines.append(f"  {_plant_link(plant.id)}")
     if base:
         lines.append(f"\n{base}/plants?needs_water=1")
     return title, "\n".join(lines)
@@ -213,7 +290,7 @@ def send_watering_digest(db: Session, now: Optional[datetime] = None) -> bool:
     due = plants_due_for_water(db)
     if not due:
         return False
-    title, body = watering_digest_text(due)
+    title, body = watering_digest_text(due, language(db))
     try:
         send(title, body)
         return True
@@ -239,31 +316,49 @@ def _temp(celsius: float) -> str:
     return f"{round(celsius)} °C ({round(celsius * 9 / 5 + 32)} °F)".replace("-", "−")
 
 
-def weather_warnings(log) -> list[tuple[str, str]]:
+def weather_warnings(log, lang: str = "en") -> list[tuple[str, str]]:
     """(kind, headline) for what a weather log's 24-hour forecast warns about."""
     warnings = []
     if log.forecast_min_c is not None and log.forecast_min_c <= FROST_C:
-        warnings.append(("frost", f"Frost ahead: down to {_temp(log.forecast_min_c)}"))
+        warnings.append(("frost", _t(lang, "frost_headline", temp=_temp(log.forecast_min_c))))
     if log.forecast_max_c is not None and log.forecast_max_c >= HEAT_C:
-        warnings.append(("heat", f"Heat ahead: up to {_temp(log.forecast_max_c)}"))
+        warnings.append(("heat", _t(lang, "heat_headline", temp=_temp(log.forecast_max_c))))
     return warnings
 
 
-WARNING_ADVICE = {
-    "frost": "Bring tender plants in, or cover them and keep their pots off the cold ground.",
-    "heat": "Water early in the morning and give pots shade: they dry out within a day.",
-}
+# notify_frost = "spell": a cold spell lasts while frost keeps showing up in the forecast,
+# and ends after this many days without. Only its first frosty day sends a warning, so a
+# winter (or a mountain village) gets one message instead of one a day.
+FROST_SPELL_GAP_DAYS = 3
+
+
+def _frost_spell(redis_client, config_id: int) -> tuple[str, Optional[str]]:
+    """(key, state) of a zone's cold spell: state None (no spell), "seen" or "warned".
+    Seeing frost again keeps the spell going for another FROST_SPELL_GAP_DAYS."""
+    key = f"pflanzn:notify:weather:{config_id}:frost-spell"
+    state = redis_client.get(key)
+    if isinstance(state, bytes):
+        state = state.decode()
+    redis_client.set(key, state or "seen", ex=FROST_SPELL_GAP_DAYS * 24 * 3600)
+    return key, state
 
 
 def send_weather_warnings(db: Session, config, log, now: Optional[datetime] = None) -> int:
     """Frost / heat warnings for one weather zone after a weather check; returns how
-    many went out. Once per zone, kind and local day; only for zones with outdoor plants."""
+    many went out. Once per zone, kind and local day; only for zones with outdoor plants.
+    Frost follows notify_frost: only on the first day of a cold spell (default), every
+    frosty day, or never."""
     if not configured() or not app_settings.get_setting(db, "notify_weather"):
         return 0
     now_local = (now or datetime.now(timezone.utc)).astimezone(LOCAL_TZ)
     if now_local.hour not in WARNING_HOURS:
         return 0
-    warnings = weather_warnings(log)
+    lang = language(db)
+    frost_mode = app_settings.get_setting(db, "notify_frost")
+    warnings = [
+        (kind, headline) for kind, headline in weather_warnings(log, lang)
+        if not (kind == "frost" and frost_mode == "off")
+    ]
     if not warnings:
         return 0
 
@@ -273,24 +368,38 @@ def send_weather_warnings(db: Session, config, log, now: Optional[datetime] = No
     plants = _zone_plants(db, config)
     if not plants:
         return 0
-    names = ", ".join(p.name for p in plants[:15]) + (f" and {len(plants) - 15} more" if len(plants) > 15 else "")
-    where = config.city_name or "your weather zone"
+    names = ", ".join(p.name for p in plants[:15])
+    if len(plants) > 15:
+        names = _t(lang, "and_more", names=names, count=len(plants) - 15)
+    where = config.city_name or _t(lang, "your_zone")
     sent = 0
     for kind, headline in warnings:
         key = f"pflanzn:notify:weather:{config.id}:{kind}:{now_local.date().isoformat()}"
+        spell_key = None
         try:
+            if kind == "frost" and frost_mode != "daily":
+                spell_key, spell = _frost_spell(redis_client, config.id)
+                if spell == "warned":
+                    continue  # the spell's warning went out already
             if not redis_client.set(key, "1", nx=True, ex=3 * 24 * 3600):
                 continue
         except Exception as e:  # Redis down: skip rather than repeat every check
             logger.warning(f"Weather warning skipped, Redis unavailable ({type(e).__name__})")
             return sent
-        body = f"Outdoor plants there: {names}.\n{WARNING_ADVICE[kind]}"
+        body = f"{_t(lang, 'outdoor_plants', names=names)}\n{_t(lang, f'{kind}_advice')}"
+        if spell_key:
+            body += f"\n{_t(lang, 'frost_spell', days=FROST_SPELL_GAP_DAYS)}"
         base = settings.public_base_url
         if base:
             body += f"\n\n{base}/plants"
         try:
-            send(f"{headline} in {where}", body, notify_type="warning")
+            send(_t(lang, "warning_title", headline=headline, where=where), body, notify_type="warning")
             sent += 1
+            if spell_key:
+                try:
+                    redis_client.set(spell_key, "warned", ex=FROST_SPELL_GAP_DAYS * 24 * 3600)
+                except Exception:
+                    pass
         except NotificationError as e:
             logger.warning(f"Weather warning not sent: {e}")
             try:

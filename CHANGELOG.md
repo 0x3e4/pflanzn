@@ -8,8 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Notifications in German: Manage → Integrations → *Language* picks English or German for every message. *Automatic* follows `LOCALE`, so `de-AT` gets German.
+- The daily watering digest links each plant to its page, so one tap opens it (up to ten plants; a longer list links only the whole list).
 
 ### Changed
+- Frost warnings come once at the start of a cold spell instead of every frosty day, and the next only after three frost-free days, so a winter is no longer a warning a day. Manage → Integrations → *Frost warnings* switches back to *Every frosty day* or to *Never* (heat warnings stay).
 - Home page: the status of a plant that needs water is a calmer, tinted chip (an overdue one has a ringed dot). Beneath it is the plant's usual amount per watering as one to three drops and its name, rather than in small print after the species.
 
 ### Fixed

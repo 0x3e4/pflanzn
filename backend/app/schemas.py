@@ -529,12 +529,20 @@ class McpInfoResponse(BaseModel):
     server_url: str
     auth_required: bool
 
+# Language of the notifications: "auto" follows the server's LOCALE.
+NotifyLanguage = Literal["auto", "en", "de"]
+# Frost warnings: at the start of a cold spell only, every frosty day, or never.
+NotifyFrost = Literal["spell", "daily", "off"]
+
+
 class AppSettingsResponse(BaseModel):
     floor_plans_enabled: bool
     notify_reminders: bool
     notify_watering: bool
     notify_watering_time: str
     notify_weather: bool
+    notify_frost: NotifyFrost
+    notify_language: NotifyLanguage
 
 
 class AppSettingsUpdate(BaseModel):
@@ -546,6 +554,8 @@ class AppSettingsUpdate(BaseModel):
     notify_watering: Optional[bool] = None
     notify_watering_time: Optional[str] = Field(None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     notify_weather: Optional[bool] = None
+    notify_frost: Optional[NotifyFrost] = None
+    notify_language: Optional[NotifyLanguage] = None
 
 
 class FloorPlanPlacement(BaseModel):

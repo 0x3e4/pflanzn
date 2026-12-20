@@ -35,7 +35,7 @@ and `support`.
 | --- | --- | --- |
 | **Customize** | everyone | Your own settings, stored with your account. See [Customize](#customize) below. |
 | **Weather** | everyone | Weather zones (a place with coordinates) for [rain and snow watering](guide/plants.md#rain-counts-as-watering), the latest weather checks with rain, snow and the temperature range of the next 24 hours (marked *frost* or *heat*), and the plants watered by rain or snow. |
-| **Integrations** | admins | [Notifications](notifications.md) (where they go, reminders on or off, the daily watering digest and its time, *Send a test*), how many Pl@ntNet identifications are left today, and the configured AI providers with their models. |
+| **Integrations** | admins | [Notifications](notifications.md) (where they go, reminders on or off, the daily watering digest and its time, frost and heat warnings and how often frost is worth one, their language, *Send a test*), how many Pl@ntNet identifications are left today, and the configured AI providers with their models. |
 | **Share** | admins | Read-only [share links](access.md#share-links), with or without an expiry. Needs accounts and `SHOW_PROTECTED_VIEW=true`. |
 | **Floor plans** | members | Upload and order [floor plans](guide/locations.md#floor-plans); an admin switches the feature on here. |
 | **MCP** | members | The [MCP](mcp.md) server address, how to connect a client, and the apps you connected (revoke them here). Shown with `MCP_ENABLED=true`. |

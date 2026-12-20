@@ -11,7 +11,10 @@ import {
     fetchIdentificationQuota,
     fetchNotificationStatus,
     IdentificationQuota,
+    NOTIFY_LANGUAGES,
     NotificationStatus,
+    NotifyFrost,
+    NotifyLanguage,
     sendTestNotification,
 } from "../services/NotificationService";
 import { LOW_QUOTA } from "../services/identificationQuota";
@@ -55,6 +58,8 @@ export default function IntegrationsPanel() {
                     notify_watering: saved.notify_watering,
                     notify_watering_time: saved.notify_watering_time,
                     notify_weather: saved.notify_weather,
+                    notify_frost: saved.notify_frost,
+                    notify_language: saved.notify_language,
                 },
             });
             toast.success("Saved.");
@@ -163,10 +168,46 @@ export default function IntegrationsPanel() {
                             />
                             <span>Frost or heat ahead for outdoor plants</span>
                         </label>
+                        <div className="integration-row">
+                            <label htmlFor="notify-frost">Frost warnings</label>
+                            <select
+                                id="notify-frost"
+                                className="integration-select"
+                                value={notify.settings.notify_frost}
+                                disabled={saving || !notify.settings.notify_weather}
+                                onChange={(e) => save({ notify_frost: e.target.value as NotifyFrost })}
+                            >
+                                <option value="spell">When a cold spell starts</option>
+                                <option value="daily">Every frosty day</option>
+                                <option value="off">Never</option>
+                            </select>
+                        </div>
+                        <div className="integration-row">
+                            <label htmlFor="notify-language">Language</label>
+                            <select
+                                id="notify-language"
+                                className="integration-select"
+                                value={notify.settings.notify_language}
+                                disabled={saving}
+                                onChange={(e) => save({ notify_language: e.target.value as NotifyLanguage })}
+                            >
+                                <option value="auto">
+                                    Automatic ({NOTIFY_LANGUAGES.find((l) => l.value === notify.language)?.label})
+                                </option>
+                                {NOTIFY_LANGUAGES.map((l) => (
+                                    <option key={l.value} value={l.value}>
+                                        {l.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
                         <p className="integration-muted">
                             The weather check looks 24 hours ahead: at {formatTemperature(0, temperatureUnit, 0)} or
                             below, or from {formatTemperature(30, temperatureUnit, 0)}, each weather zone with outdoor
                             plants gets one message a day, never at night.{" "}
+                            {notify.settings.notify_frost === "spell" &&
+                                "A cold spell sends one frost warning on its first day, and the next only after three frost-free days. "}
+                            All messages share one language: they go to the same place for everyone.{" "}
                             Only plants with a watering schedule count for the daily list.{" "}
                             {notify.plants_due_now === 0
                                 ? "None needs water right now."

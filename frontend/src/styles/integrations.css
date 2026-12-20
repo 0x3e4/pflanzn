@@ -55,7 +55,17 @@
     margin-top: 16px;
 }
 
-.integration-time {
+/* A setting with a choice: its name, then the select (frost warnings, language). */
+.integration-row > label:not(.manage-setting-row) {
+    min-width: 9rem;
+}
+
+.integration-row:has(> .integration-select) {
+    margin-top: 12px;
+}
+
+.integration-time,
+.integration-select {
     padding: 6px 8px;
     border-radius: 6px;
     border: 1px solid var(--border-color);

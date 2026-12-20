@@ -24,8 +24,13 @@ def notification_status(db: Session = Depends(get_db), _=Depends(require_admin_w
         **notification_service.target_summary(),
         "settings": {
             key: app_settings.get_setting(db, key)
-            for key in ("notify_reminders", "notify_watering", "notify_watering_time", "notify_weather")
+            for key in (
+                "notify_reminders", "notify_watering", "notify_watering_time",
+                "notify_weather", "notify_frost", "notify_language",
+            )
         },
+        # What "auto" means here: the language LOCALE gives.
+        "language": notification_service.language(db),
         "plants_due_now": len(due),
     }
 
@@ -36,11 +41,13 @@ def send_test_notification(db: Session = Depends(get_db), _=Depends(require_admi
     if not notification_service.configured():
         raise HTTPException(status_code=400, detail="Notifications are not set up on this server")
     due = notification_service.plants_due_for_water(db)
+    lang = notification_service.language(db)
+    t = notification_service._t
     if due:
-        title, body = notification_service.watering_digest_text(due)
-        title = f"Test: {title}"
+        title, body = notification_service.watering_digest_text(due, lang)
+        title = t(lang, "test_prefix", title=title)
     else:
-        title, body = "Pflanzn test", "Notifications work. No plant needs water right now."
+        title, body = t(lang, "test_title"), t(lang, "test_body")
     try:
         notification_service.send(title, body)
     except notification_service.NotificationError as e:

@@ -54,4 +54,6 @@ export interface AppSettings {
     notify_watering: boolean;
     notify_watering_time: string;
     notify_weather: boolean;
+    notify_frost: "spell" | "daily" | "off";
+    notify_language: "auto" | "en" | "de";
 }

@@ -13,6 +13,8 @@ ALL_SETTINGS = {
     "notify_watering": True,
     "notify_watering_time": "08:00",
     "notify_weather": True,
+    "notify_frost": "spell",
+    "notify_language": "auto",
 }
 
 
