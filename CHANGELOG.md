@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+### Security
+- Frontend: vite 8.3.7 (build only, nothing of it ships in the image) and react-router 7.18.7 (part of the app). minimatch 11.0.13 through the pnpm override, build and tests only.
+- Backend: dnspython 2.9.2.
+
 ## [2.3.2] - 2026-12-09
 
 ### Added

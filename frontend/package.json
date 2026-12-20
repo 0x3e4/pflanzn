@@ -40,7 +40,7 @@
     "react-calendar": "^6.0.1",
     "react-dom": "^19.3.0",
     "react-loading-skeleton": "^3.5.0",
-    "react-router-dom": "^7.18.4",
+    "react-router-dom": "^7.18.5",
     "react-slick": "^0.31.0",
     "react-toastify": "^11.1.0",
     "slick-carousel": "^1.8.1",
@@ -55,7 +55,7 @@
       "undici@<7.30.1": "^7.30.1",
       "follow-redirects@<1.16.2": "^1.16.2",
       "glob@<14.0.2": "^14.0.2",
-      "minimatch@>=10 <11.0.1": "^11.0.1"
+      "minimatch@>=10 <11.0.8": "^11.0.8"
     }
   },
   "devDependencies": {
@@ -78,7 +78,7 @@
     "prettier": "^3.9.9",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.71.0",
-    "vite": "^8.3.4",
+    "vite": "^8.3.7",
     "vitest": "^4.1.12"
   }
 }
