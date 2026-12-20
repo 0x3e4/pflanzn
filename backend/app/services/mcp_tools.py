@@ -36,6 +36,7 @@ from app.services import care_schedule
 from app.services import floor_plan_rooms as rooms_service
 from app.services import notifications as notification_service
 from app.services import reminders as reminder_service
+from app.services import sensors as sensor_service
 from app.services.mcp_oauth import SCOPE_READ, SCOPE_WRITE
 from app.utils.time import utcnow
 
@@ -158,6 +159,13 @@ def _arg_interval(args: dict, name: str = "watering_interval_days") -> Optional[
     if args.get(name) is None:
         return None
     return _arg_int(args, name, maximum=365)
+
+
+def _arg_moisture_min(args: dict) -> Optional[int]:
+    """Soil moisture threshold in % (water below it); null/absent means none."""
+    if args.get("moisture_min") is None:
+        return None
+    return _arg_int(args, "moisture_min", maximum=99)
 
 
 def _arg_ids(args: dict, name: str) -> list[int]:
@@ -296,6 +304,9 @@ def _schedule_fields(plant: Plant, watered: Optional[datetime], fertilized: Opti
         "watering_postponed_until": snoozed.isoformat() if snoozed and snoozed > season.today else None,
         "fertilizing_interval_days": plant.fertilizing_interval_days,
         "fertilize_in_winter": bool(plant.fertilize_in_winter),
+        "soil_sensor": plant.sensor_id,
+        "water_below_moisture_percent": plant.moisture_min,
+        "soil_moisture_percent": care_schedule.fresh_moisture(plant),
         "days_until_fertilizing_due": fert_days,
         "needs_fertilizer": needs_fertilizer,
         "fertilizing_paused_for_winter": fert_paused,
@@ -746,7 +757,7 @@ def get_watering_plan(ctx: ToolContext, args: dict) -> dict:
     active = (ctx.db.query(Plant)
               .filter(or_(Plant.is_archived == False, Plant.is_archived.is_(None)))  # noqa: E712
               .order_by(Plant.name).all())
-    plants = [p for p in active if p.watering_interval_days]
+    plants = [p for p in active if care_schedule.has_watering_schedule(p)]
     plans = _plan_index(ctx.db)
     plan = []
     for plant in plants:
@@ -764,6 +775,7 @@ def get_watering_plan(ctx: ToolContext, args: dict) -> dict:
             "watering_interval_days": care_schedule.watering_interval(plant, season.winter),
             "watering_amount": plant.watering_amount,
             "last_watered": _iso(last_watered.get(plant.id)),
+            "soil_moisture_percent": care_schedule.fresh_moisture(plant),
             "rain_counts": bool(plant.is_outdoor and plant.reaches_rain),
             **({"room": (room.name if (room := plans.room_of(plant)) else None)} if plans else {}),
         })
@@ -784,7 +796,8 @@ def get_watering_plan(ctx: ToolContext, args: dict) -> dict:
     fertilizing.sort(key=lambda item: (item["days_until_due"], item["plant"].lower()))
     unscheduled = (ctx.db.query(func.count(Plant.id))
                    .filter(or_(Plant.is_archived == False, Plant.is_archived.is_(None)),  # noqa: E712
-                           Plant.watering_interval_days.is_(None)).scalar())
+                           Plant.watering_interval_days.is_(None),
+                           or_(Plant.sensor_id.is_(None), Plant.moisture_min.is_(None))).scalar())
     return {
         "today": today.isoformat(),
         "days": days,
@@ -944,6 +957,8 @@ def create_plant(ctx: ToolContext, args: dict) -> dict:
         winter_watering_interval_days=_arg_interval(args, "winter_watering_interval_days"),
         fertilizing_interval_days=_arg_interval(args, "fertilizing_interval_days"),
         fertilize_in_winter=_arg_bool(args, "fertilize_in_winter"),
+        sensor_id=_arg_str(args, "sensor_id", max_length=120) or None,
+        moisture_min=_arg_moisture_min(args),
     )
     tag_names = _arg_tags(args, "tags")
     if tag_names:
@@ -979,6 +994,15 @@ def update_plant(ctx: ToolContext, args: dict) -> dict:
     if "fertilize_in_winter" in args:
         plant.fertilize_in_winter = _arg_bool(args, "fertilize_in_winter")
         changed.append("fertilize_in_winter")
+    if "moisture_min" in args:
+        plant.moisture_min = _arg_moisture_min(args)
+        changed.append("moisture_min")
+    if "sensor_id" in args:
+        sensor = _arg_str(args, "sensor_id", max_length=120) or None
+        if sensor != plant.sensor_id:
+            plant.sensor_id = sensor
+            sensor_service.link_plant(ctx.db, plant)
+        changed.append("sensor_id")
     for key in ("toxic_to_pets", "toxic_to_people"):
         if key in args:
             setattr(plant, key, _arg_bool(args, key))
@@ -1033,9 +1057,19 @@ _SCHEDULE_PROPERTIES = {
     "fertilize_in_winter": {
         "type": "boolean",
         "description": "Keep fertilizing in winter (by default the schedule pauses then)"},
+    "sensor_id": {
+        "type": ["string", "null"], "maxLength": 120,
+        "description": "Soil moisture sensor in this pot (its id as it reports to Pflanzn, e.g. a Home "
+                       "Assistant entity id); null or empty: none"},
+    "moisture_min": {
+        "type": ["integer", "null"], "minimum": 1, "maximum": 99,
+        "description": "With a sensor: water when the soil moisture drops below this % (a fresh reading "
+                       "then beats the interval); null: no threshold"},
 }
 _SEASON_HELP = ("Winter (the instance's winter months, November to February by default) can have its own "
-                "watering interval, and the fertilizing schedule pauses then unless fertilize_in_winter. ")
+                "watering interval, and the fertilizing schedule pauses then unless fertilize_in_winter. "
+                "A plant with a soil sensor and moisture_min is due when a reading of the last 24 hours is "
+                "below it, whatever the interval says. ")
 
 TOOLS: list[Tool] = [
     Tool(

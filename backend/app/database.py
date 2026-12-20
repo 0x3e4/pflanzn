@@ -201,6 +201,11 @@ PLANT_CARE_COLUMNS = {
     "fertilize_in_winter": "BOOLEAN NULL",
     "toxic_to_pets": "BOOLEAN NULL",
     "toxic_to_people": "BOOLEAN NULL",
+    # Soil moisture sensor: its id, the % below which the plant needs water, the latest reading
+    "sensor_id": "VARCHAR(120) NULL",
+    "moisture_min": "INT NULL",
+    "moisture": "FLOAT NULL",
+    "moisture_at": "DATETIME NULL",
 }
 
 

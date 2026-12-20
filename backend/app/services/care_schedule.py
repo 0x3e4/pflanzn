@@ -13,13 +13,14 @@ frontend mirrors them in frontend/src/services/wateringSchedule.ts):
   the southern hemisphere).
 """
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.utils.time import as_naive_utc
 
 LOCAL_TZ = ZoneInfo(settings.TZ or "UTC")
 DEFAULT_WINTER = (11, 2)
@@ -90,10 +91,52 @@ def watering_due_days(interval_days: Optional[int], last_watered: Optional[datet
     return days_until, days_until <= 0
 
 
-def plant_watering_due(plant, last_watered: Optional[datetime], season: Season) -> tuple[Optional[int], bool]:
+# A sensor reading counts for this long; an older one (dead battery, sensor out of range) is ignored.
+MOISTURE_MAX_AGE = timedelta(hours=24)
+
+
+def fresh_moisture(plant, now: Optional[datetime] = None) -> Optional[float]:
+    """The plant's latest soil moisture in %, if it has a sensor that reported in the last 24 hours."""
+    moisture, at = getattr(plant, "moisture", None), getattr(plant, "moisture_at", None)
+    if moisture is None or not isinstance(at, datetime) or not getattr(plant, "sensor_id", None):
+        return None
+    now = now or datetime.now(timezone.utc).replace(tzinfo=None)
+    return moisture if now - at <= MOISTURE_MAX_AGE else None
+
+
+def moisture_decides(plant, now: Optional[datetime] = None) -> Optional[bool]:
+    """With a fresh reading and a threshold: True if the soil is drier than it, False if not."""
+    minimum = getattr(plant, "moisture_min", None)
+    moisture = fresh_moisture(plant, now)
+    if moisture is None or minimum is None:
+        return None
+    return moisture < minimum
+
+
+def plant_watering_due(plant, last_watered: Optional[datetime], season: Season,
+                       now: Optional[datetime] = None) -> tuple[Optional[int], bool]:
+    """(days until due, needs water now). A fresh sensor reading beats the calendar: drier than
+    the plant's threshold is due now, moister is not due (tomorrow at the earliest). A plant with
+    a sensor needs no interval. "Soil still moist" still postpones it."""
     snoozed = getattr(plant, "watering_snoozed_until", None)
-    # A watering after the snooze was set makes the snooze moot; it is cleared on watering anyway.
-    return watering_due_days(watering_interval(plant, season.winter), last_watered, season.today, snoozed)
+    days, needs = watering_due_days(watering_interval(plant, season.winter), last_watered, season.today, snoozed)
+    dry = moisture_decides(plant, now)
+    reading_at = getattr(plant, "moisture_at", None)
+    if dry and last_watered and isinstance(reading_at, datetime) and as_naive_utc(last_watered) > reading_at:
+        dry = None  # watered after the dry reading: wait for the next one
+    if dry is None:
+        return days, needs
+    if snoozed and snoozed > season.today:
+        return max(days if days is not None else 0, (snoozed - season.today).days), False
+    if dry:
+        return min(days if days is not None else 0, 0), True
+    return max(days if days is not None else 1, 1), False
+
+
+def has_watering_schedule(plant) -> bool:
+    """Counts for the watering schedule: an interval, or a sensor with a threshold."""
+    return bool(plant.watering_interval_days or (getattr(plant, "sensor_id", None)
+                                                 and getattr(plant, "moisture_min", None) is not None))
 
 
 def plant_fertilizing_due(plant, last_fertilized: Optional[datetime],

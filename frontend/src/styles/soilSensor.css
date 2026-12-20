@@ -1,0 +1,165 @@
+.soil-sensor-pick select {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    text-overflow: ellipsis;
+}
+
+.soil-reading {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    background: var(--card-background);
+}
+
+.soil-reading-value {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    color: var(--text-color);
+}
+
+.soil-reading-value svg {
+    color: var(--water-text);
+    align-self: center;
+}
+
+.soil-reading-value strong {
+    font-size: 1.35rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.soil-reading-value span {
+    color: var(--muted-text-color);
+    font-size: 0.85rem;
+}
+
+.soil-reading--dry .soil-reading-value svg,
+.soil-reading--dry .soil-reading-value span {
+    color: var(--status-due-text);
+}
+
+.soil-reading-value--stale span {
+    font-size: 0.8rem;
+}
+
+.soil-meter {
+    position: relative;
+    height: 8px;
+    border-radius: 999px;
+    background: rgb(var(--neutral-rgb) / 0.25);
+    overflow: visible;
+}
+
+.soil-meter-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: inherit;
+    background: var(--water-text);
+    transition: width 0.3s ease;
+}
+
+.soil-reading--dry .soil-meter-fill {
+    background: var(--status-due-bg);
+}
+
+.soil-meter-mark {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: var(--text-color);
+}
+
+.soil-reading-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    color: var(--muted-text-color);
+    font-size: 0.78rem;
+}
+
+.soil-reading-battery {
+    color: var(--status-soon-text);
+}
+
+.soil-sparkline {
+    margin: 0;
+}
+
+.soil-sparkline svg {
+    display: block;
+    width: 100%;
+    height: 56px;
+}
+
+.soil-sparkline-area {
+    fill: var(--water-text);
+    opacity: 0.12;
+}
+
+.soil-sparkline-line {
+    fill: none;
+    stroke: var(--water-text);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.soil-sparkline-threshold {
+    stroke: var(--muted-text-color);
+    stroke-width: 1;
+    stroke-dasharray: 4 4;
+    vector-effect: non-scaling-stroke;
+}
+
+.soil-sparkline figcaption {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 2px;
+    color: var(--muted-text-color);
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Moisture next to the due badge (status line, home rows) */
+.moisture-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgb(var(--neutral-rgb) / 0.18);
+    color: var(--water-text);
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.moisture-chip--dry {
+    color: var(--status-due-text);
+}
+
+@media (max-width: 600px) {
+    .soil-sensor-pick {
+        flex-wrap: wrap;
+    }
+
+    .soil-sensor-pick select {
+        flex-basis: 100%;
+        font-size: 1rem; /* no iOS zoom on focus */
+    }
+
+    .soil-sensor .plant-interval-row input {
+        font-size: 1rem;
+    }
+}

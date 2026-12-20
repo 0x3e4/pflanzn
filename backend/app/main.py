@@ -19,6 +19,7 @@ from app.api.routes import (
     oauth,
     plants,
     reminders,
+    sensors,
     share,
     sitter,
     statistics,
@@ -134,6 +135,8 @@ app.include_router(floor_plans.router, prefix="/api/floor-plans", tags=["Floor p
 app.include_router(settings_route.router, prefix="/api/settings", tags=["Settings"])
 app.include_router(notifications.router, prefix="/api/notifications", tags=["Notifications"])
 app.include_router(export.router, prefix="/api/export", tags=["Export"])
+# Readings come in with SENSOR_TOKEN (not a session); reading them back is gated per route.
+app.include_router(sensors.router, prefix="/api/sensors", tags=["Sensors"])
 # Sitter links: managed by members; the link itself is public, its token the only key.
 app.include_router(sitter.manage_router, prefix="/api/sitter-links", tags=["Sitter"])
 app.include_router(sitter.public_router, prefix="/api/sitter", tags=["Sitter"])

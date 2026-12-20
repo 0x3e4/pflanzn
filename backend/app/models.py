@@ -70,6 +70,12 @@ class Plant(Base):
     # Toxic when eaten: True / False, NULL = not known (the AI description fills it in)
     toxic_to_pets = Column(Boolean, nullable=True)
     toxic_to_people = Column(Boolean, nullable=True)
+    # Soil moisture sensor (e.g. from Home Assistant): its id, water below moisture_min %, and the
+    # latest reading kept here so every due check can use it without a join
+    sensor_id = Column(String(120), nullable=True, index=True)
+    moisture_min = Column(Integer, nullable=True)
+    moisture = Column(Float, nullable=True)
+    moisture_at = Column(DateTime, nullable=True)  # UTC
     # Spot on a floor plan, as fractions (0..1) of the plan image's width/height.
     floor_plan_id = Column(Integer, ForeignKey("floor_plans.id", ondelete="SET NULL"), nullable=True, index=True)
     plan_x = Column(Float, nullable=True)
@@ -268,6 +274,23 @@ class ShareLink(Base):
     created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
     created_by = relationship("User")
+
+
+class SensorReading(Base):
+    """A reading from a soil sensor, by its id. Kept a year, for the plant page's history."""
+    __tablename__ = "sensor_readings"
+
+    id = Column(Integer, primary_key=True, index=True)
+    sensor_id = Column(String(120), nullable=False)
+    moisture = Column(Float, nullable=True)  # %
+    temperature = Column(Float, nullable=True)  # °C
+    conductivity = Column(Float, nullable=True)  # µS/cm, a hint of the fertilizer in the soil
+    battery = Column(Float, nullable=True)  # %
+    recorded_at = Column(DateTime, nullable=False)  # UTC
+
+    __table_args__ = (
+        Index("idx_sensor_readings_sensor_time", "sensor_id", "recorded_at"),
+    )
 
 
 class SitterLink(Base):

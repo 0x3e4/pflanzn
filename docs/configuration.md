@@ -43,6 +43,7 @@ is in [`.env.example`](https://github.com/0x3e4/pflanzn/blob/main/.env.example).
 | `AUDIT_ENABLED` | `true` | The audit log under Manage → Audit. |
 | `MAX_UPLOAD_MB` | `30` | Largest accepted upload. Match `client_max_body_size` in your reverse proxy. |
 | `ENABLE_API_DOCS` | `false` | Swagger UI at `/api/docs`, ReDoc and `/openapi.json`. They map the whole API, so leave them off in production. |
+| `SENSOR_TOKEN` | empty | Bearer token for [soil sensor readings](guide/plants.md#soil-sensors) at `POST /api/sensors/readings` (Home Assistant, ESPHome, a script). Empty: no readings are accepted. Use a long random value, e.g. `openssl rand -hex 32`. |
 
 Floor plans are switched on by an admin in the app (Manage → Floor plans), not here.
 

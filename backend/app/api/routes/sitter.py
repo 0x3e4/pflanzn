@@ -103,13 +103,14 @@ def _link(db: Session, token: str) -> SitterLink:
 
 
 def _scheduled_plants(db: Session) -> list[Plant]:
-    return (
+    plants = (
         db.query(Plant)
         .filter(or_(Plant.is_archived == False, Plant.is_archived.is_(None)),  # noqa: E712
-                Plant.watering_interval_days.isnot(None))
+                or_(Plant.watering_interval_days.isnot(None), Plant.sensor_id.isnot(None)))
         .order_by(Plant.name)
         .all()
     )
+    return [p for p in plants if care_schedule.has_watering_schedule(p)]
 
 
 def _plant(db: Session, plant_id: int) -> Plant:

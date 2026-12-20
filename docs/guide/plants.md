@@ -77,6 +77,75 @@ moist? Ask tomorrow** under *Water now* (or the clock button on the home page) p
 tomorrow without logging a watering. The plant page shows *Postponed: soil still moist* with an
 *Undo*, and the next watering ends the postponement.
 
+### Soil sensors
+
+A soil moisture sensor in the pot knows better than a calendar. Once readings come in (see
+below), **Soil sensor** on a plant's page picks the sensor in its pot and **Water below N %** sets
+the threshold. From then on a reading of the last 24 hours decides:
+
+- drier than the threshold: the plant is due now (*Soil is dry*), even if the interval says later;
+- moister: it is not due (*Soil still moist*), even if the interval says it is overdue;
+- no reading for a day (empty battery, sensor out of range): the interval decides again.
+
+A plant with a sensor and a threshold needs no interval at all. A dry reading taken before you
+watered doesn't count; the plant waits for the next one. *Ask tomorrow* still postpones it.
+
+The page shows the latest reading against the threshold, the temperature, a low battery and
+the last seven days as a line. The home page and the plant's status line show the moisture
+next to the due badge, and the daily notification, the plant sitter page and the MCP tools
+go by the sensor too.
+
+#### Sending readings
+
+Set `SENSOR_TOKEN` to a long random value (`openssl rand -hex 32`). Then anything that can make
+an HTTP request sends readings to `POST /api/sensors/readings` with the token as a bearer token:
+
+```bash
+curl -X POST https://pflanzn.example.com/api/sensors/readings \
+  -H "Authorization: Bearer $SENSOR_TOKEN" -H "Content-Type: application/json" \
+  -d '{"sensor": "sensor.fern_moisture", "moisture": 34, "temperature": 21.5, "battery": 87}'
+```
+
+`sensor` is any id up to 120 characters; it shows up in the sensor list on the plant page after
+its first reading. `moisture` (0–100 %) is what the schedule uses; `temperature` (°C),
+`conductivity` (µS/cm), `battery` (%) and `at` (when it was measured, ISO 8601, default now)
+are optional. Send several at once as `{"readings": [...]}` (up to 500). Readings are kept for a
+year.
+
+With [Home Assistant](https://www.home-assistant.io/), one `rest_command` and one automation pass
+every change of your moisture sensors on (Mi Flora, ESPHome, Zigbee, …):
+
+```yaml
+# configuration.yaml
+rest_command:
+  pflanzn_reading:
+    url: "https://pflanzn.example.com/api/sensors/readings"
+    method: post
+    headers:
+      authorization: !secret pflanzn_sensor_auth   # secrets.yaml: pflanzn_sensor_auth: "Bearer <SENSOR_TOKEN>"
+    content_type: "application/json"
+    payload: '{"sensor": "{{ sensor }}", "moisture": {{ moisture }}}'
+
+automation:
+  - alias: "Pflanzn: soil moisture"
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id:
+          - sensor.fern_moisture
+          - sensor.ficus_moisture
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.to_state.state | is_number }}"
+    actions:
+      - action: rest_command.pflanzn_reading
+        data:
+          sensor: "{{ trigger.entity_id }}"
+          moisture: "{{ trigger.to_state.state }}"
+```
+
+Without `SENSOR_TOKEN` the endpoint answers 404 and the *Soil sensor* section stays hidden.
+
 ## Fertilizing schedule
 
 **Fertilize every N days** puts a plant on a fertilizing schedule, counted from the last time it

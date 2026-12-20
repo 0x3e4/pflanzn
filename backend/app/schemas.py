@@ -79,6 +79,8 @@ class PlantCreate(BaseModel):
     fertilize_in_winter: Optional[bool] = None
     toxic_to_pets: Optional[bool] = None
     toxic_to_people: Optional[bool] = None
+    sensor_id: Optional[str] = Field(None, max_length=120)
+    moisture_min: Optional[int] = Field(None, ge=1, le=99)
 
 class PlantUpdate(BaseModel):
     name: Optional[str] = None
@@ -95,6 +97,13 @@ class PlantUpdate(BaseModel):
     fertilize_in_winter: Optional[bool] = None
     toxic_to_pets: Optional[bool] = None
     toxic_to_people: Optional[bool] = None
+    sensor_id: Optional[str] = Field(None, max_length=120)
+    moisture_min: Optional[int] = Field(None, ge=1, le=99)
+
+    @field_validator("sensor_id")
+    @classmethod
+    def _blank_sensor_is_none(cls, value: Optional[str]) -> Optional[str]:
+        return (value or "").strip() or None
 
 class PlantImageResponse(BaseModel):
     id: int
@@ -280,11 +289,20 @@ class PlantResponse(BaseModel):
     fertilize_in_winter: Optional[bool] = None
     toxic_to_pets: Optional[bool] = None
     toxic_to_people: Optional[bool] = None
+    sensor_id: Optional[str] = None
+    moisture_min: Optional[int] = None
+    # The sensor's latest reading (UTC); the frontend ignores one older than a day
+    moisture: Optional[float] = None
+    moisture_at: Optional[datetime] = None
     # Only in GET /plants/?summary=true, where the lists above are left out.
     watering_count: Optional[int] = None
     fertilizing_count: Optional[int] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+    @field_serializer("moisture_at")
+    def _moisture_at_utc(self, value: Optional[datetime]) -> Optional[str]:
+        return _as_utc(value) if value is not None else None
 
 class UserLogin(BaseModel):
     username: str

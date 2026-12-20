@@ -27,6 +27,7 @@ from typing import Optional
 from zoneinfo import ZoneInfo
 
 import requests
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -232,7 +233,7 @@ def plants_due_for_water(db: Session) -> list[tuple[Plant, int]]:
     )
     plants = (
         db.query(Plant)
-        .filter(_active(), Plant.watering_interval_days.isnot(None))
+        .filter(_active(), or_(Plant.watering_interval_days.isnot(None), Plant.sensor_id.isnot(None)))
         .all()
     )
     due = []

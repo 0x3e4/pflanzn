@@ -27,6 +27,7 @@ import { relativeDay } from "../services/dates";
 import { useUiPreferences } from "../hooks/useUiPreferences";
 import { HomeSection } from "../config/uiPreferences";
 import WaterAmount from "../components/WaterAmount";
+import MoistureChip from "../components/MoistureChip";
 
 type HomeOverview = {
     active: number;
@@ -261,6 +262,7 @@ export default function Home() {
                                                 >
                                                     {formatWateringDue(status)}
                                                 </span>
+                                                <MoistureChip status={status} />
                                                 <WaterAmount amount={plant.watering_amount} />
                                             </span>
                                             {canWater && (

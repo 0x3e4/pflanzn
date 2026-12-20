@@ -87,6 +87,11 @@ def care_facts(db: Session, plant: Plant) -> list[str]:
             f"Fertilizing schedule: every {fertilizing_interval} days"
             + (", also in winter." if getattr(plant, "fertilize_in_winter", None) else ", paused in winter.")
         )
+    moisture = care_schedule.fresh_moisture(plant)
+    if moisture is not None:
+        threshold = getattr(plant, "moisture_min", None)
+        facts.append(f"Soil sensor reads {moisture:.0f} % moisture now"
+                     + (f"; it is watered below {threshold} %." if threshold else "."))
     for attribute, who in (("toxic_to_pets", "pets"), ("toxic_to_people", "people")):
         flag = getattr(plant, attribute, None)
         if flag is not None:

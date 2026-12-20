@@ -38,6 +38,7 @@ PLANT_FIELDS = (
     "id", "name", "species", "description", "is_archived", "archive_reason", "is_outdoor", "reaches_rain",
     "watering_interval_days", "winter_watering_interval_days", "watering_amount", "watering_snoozed_until",
     "fertilizing_interval_days", "fertilize_in_winter", "toxic_to_pets", "toxic_to_people",
+    "sensor_id", "moisture_min", "moisture", "moisture_at",
 )
 
 

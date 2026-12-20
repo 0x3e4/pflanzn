@@ -155,7 +155,7 @@ The assistant picks the tools on its own from your question. You never name one 
 | `get_plant_photo` | read | A photo of a plant, so the assistant can look at it. |
 | `list_tags` | read | All tags with the number of plants using each. |
 | `get_overview` | read | Collection figures, the season, the plants that need water now (with their amount) and fertilizer, reminders of the next 7 days, the plants longest without water, and the latest weather check: rain, snow, the temperature range of the next 24 hours and its frost or heat warning. |
-| `get_watering_plan` | read | When each plant with a watering schedule is due in the next N days (default 7), overdue ones first, with its amount, room and the interval of the season, plus the plants due for fertilizer. |
+| `get_watering_plan` | read | When each plant with a watering schedule is due in the next N days (default 7), overdue ones first, with its amount, room, the interval of the season and its soil moisture (when a [sensor](guide/plants.md#soil-sensors) reported in the last day), plus the plants due for fertilizer. |
 | `list_reminders` | read | Reminders from today until N days ahead (default 14), for all plants or one, and whether each was sent. |
 | `get_species_info` | read | What Pl@ntNet and GBIF know about a plant's species: family, genus, common names, traits and pests, links. |
 | `get_recent_activity` | read | The care log of the last N days, for all plants or one: waterings, fertilizing, repotting, pruning, pests and treatments, notes, care advice, photos. |
@@ -168,8 +168,8 @@ The assistant picks the tools on its own from your question. You never name one 
 | `add_plant_note` | **write** | Add a note to a plant's timeline; with `remind_at` it is also a reminder (a date alone means 09:00). |
 | `update_note` | **write** | Change a note's text, set or move its reminder, or remove the reminder (`remind_at: null`). Notes are never deleted. |
 | `add_care_advice` | **write** | Save care advice the assistant wrote, into the plant's care advice history. |
-| `create_plant` | **write** | Add a plant with species, description, tags, watering interval, winter interval and amount, fertilizing interval and whether to fertilize in winter. Photos are added in the app. |
-| `update_plant` | **write** | Change name, species, description, outdoor/rain flags, watering interval, winter interval or amount, fertilizing interval or winter fertilizing, toxicity to pets or people. |
+| `create_plant` | **write** | Add a plant with species, description, tags, watering interval, winter interval and amount, fertilizing interval, whether to fertilize in winter, and its soil sensor with the moisture threshold. Photos are added in the app. |
+| `update_plant` | **write** | Change name, species, description, outdoor/rain flags, watering interval, winter interval or amount, fertilizing interval or winter fertilizing, toxicity to pets or people, soil sensor (`sensor_id`) or moisture threshold (`moisture_min`). |
 | `update_room` | **write** | Change a room's name, light, temperature, humidity or airing, e.g. a hygrometer reading. A measured value sets the category. Rooms are drawn in the app. |
 | `set_plant_tags` | **write** | Replace a plant's tags. Missing tags are created. |
 | `set_plant_archived` | **write** | Archive a plant with a reason, or restore it. Its history stays. |

@@ -89,6 +89,7 @@ and on a domain of its own if you route one to it; both work at once. See
 | **Tracking** | Watering, fertilizing, care (repotting, pruning, pests, treatments, propagation), image, note and care-advice timelines with calendar view and per-activity colour coding; the activity feed filters by kind. Drag photos onto the plants list to add them to a plant or start a new one. |
 | **Reminders & notifications** | A note with a date is a reminder, shown in the calendar. With an [Apprise](https://github.com/caronc/apprise-api) server (one is in the compose example), due reminders and a daily "needs water" digest reach Telegram, ntfy, Matrix, mail and many more. |
 | **Watering schedule** | Optional "water every N days" per plant, a second interval for the winter months, and how much it gets each time (a little, moderate, plenty). Due plants get a badge and show up under the automatic `#needs_water` filter, which combines with any tag (e.g. `#office` + `#needs_water`) — then *Water Plants* waters exactly those. Soil still moist? *Ask tomorrow* postpones a due plant without logging a watering. |
+| **Soil sensors** | Readings from Home Assistant, ESPHome or a script (`POST /api/sensors/readings` with `SENSOR_TOKEN`) decide when a plant is due: drier than its threshold is due now, moister waits, whatever the interval says. The plant page shows the reading and its last week. |
 | **Plant sitter** | Away for a while? Manage → Plant sitter creates a link that expires: the sitter sees what is due, with a photo, room and amount for each plant, and marks plants as watered, postpones one or leaves a note, on a phone and without an account. |
 | **Export** | Manage → Export downloads the whole collection as a ZIP: `plants.json`, a CSV per log (waterings, fertilizing, care events, notes) and, if you like, every photo. |
 | **Fertilizing & toxicity** | "Fertilize every N days", paused in winter unless a plant keeps going; due plants are listed on the home page, under `#needs_fertilizer` and in the daily notification. Toxic to pets or people is noted per plant and filterable as `#toxic`. |
@@ -281,7 +282,7 @@ Everything is driven through environment variables — see [.env.example](.env.e
 | **OIDC** | `OIDC_NAME`, `OIDC_PROVIDER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REQUIRE_VERIFIED_EMAIL` (default `true`) |
 | **Database** | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_ROOT_PASSWORD`, `DB_NAME` |
 | **Redis** | `REDIS_URL` |
-| **Features** | `ENABLE_LOCATIONS`, `AUDIT_ENABLED`, `ENABLE_API_DOCS` (default `false`), `MAX_UPLOAD_MB` (default `30`) |
+| **Features** | `ENABLE_LOCATIONS`, `AUDIT_ENABLED`, `ENABLE_API_DOCS` (default `false`), `MAX_UPLOAD_MB` (default `30`), `SENSOR_TOKEN` (soil sensor readings, empty = off) |
 | **AI** | `AI_ENABLED`, `LLM_ENABLED`, `CARE_WEB_SEARCH` (Claude and OpenAI, default `true`), `MCP_ENABLED`, `MCP_OAUTH_ISSUER`, `MCP_OAUTH_AUDIENCE`, `MCP_LOGIN_*` |
 | **Identification** | `PLANTNET_API_KEY`, `PLANTNET_LANGUAGE`, `PLANTNET_DAILY_LIMIT` (default `500`, display only) |
 | **Notifications** | `APPRISE_URL`, `APPRISE_KEY` / `APPRISE_TAG` or `APPRISE_URLS` |

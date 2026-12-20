@@ -4,7 +4,8 @@ import { relativeDay } from "./dates";
 import { getConfig } from "./config";
 
 export interface WateringStatus {
-    intervalDays: number;
+    /** null for a plant watered by its sensor alone */
+    intervalDays: number | null;
     // Calendar days until the next watering is due in the configured timezone.
     // 0 = due today, negative = overdue by that many days.
     daysUntilDue: number;
@@ -13,7 +14,24 @@ export interface WateringStatus {
     winter?: boolean;
     /** "Soil still moist": postponed to a later day. */
     snoozed?: boolean;
+    /** Soil moisture in % from a reading of the last 24 hours */
+    moisture?: number;
+    /** The reading decided: drier than the plant's threshold ("dry") or not ("moist"). */
+    sensor?: "dry" | "moist";
 }
+
+/** A reading older than this no longer counts (care_schedule.MOISTURE_MAX_AGE). */
+const MOISTURE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+type SensorPlant = Partial<Pick<Plant, "sensor_id" | "moisture_min" | "moisture" | "moisture_at">>;
+
+/** The plant's soil moisture in %, if its sensor reported in the last 24 hours (care_schedule.fresh_moisture). */
+export const freshMoisture = (plant: SensorPlant, nowMillis: number = Date.now()): number | null => {
+    if (!plant.sensor_id || plant.moisture == null || !plant.moisture_at) return null;
+    const at = DateTime.fromISO(plant.moisture_at, { zone: "utc" });
+    if (!at.isValid || nowMillis - at.toMillis() > MOISTURE_MAX_AGE_MS) return null;
+    return plant.moisture;
+};
 
 // Mirrors `_watering_due` in backend/app/services/mcp_tools.py: plants without an
 // interval are never due, a plant with an interval that was never watered is due today.
@@ -34,7 +52,8 @@ export const winterLabel = ([start, end]: [number, number] = getConfig().winterM
     `${MONTHS[start - 1]}–${MONTHS[end - 1]}`;
 
 type SchedulePlant = Pick<Plant, "watering_interval_days" | "last_watered"> &
-    Partial<Pick<Plant, "winter_watering_interval_days" | "watering_snoozed_until">>;
+    Partial<Pick<Plant, "winter_watering_interval_days" | "watering_snoozed_until">> &
+    SensorPlant;
 
 /** The interval that applies now: the winter one in winter, when the plant has one. */
 export const currentWateringInterval = (plant: SchedulePlant, winter: boolean): number | null =>
@@ -49,13 +68,26 @@ export const getWateringStatus = (
     const today = now.startOf("day");
     const winter = isWinter(now.month);
     const intervalDays = currentWateringInterval(plant, winter);
-    if (!intervalDays) return null;
+    const moisture = freshMoisture(plant, nowMillis);
+    const threshold = plant.moisture_min ?? null;
+    // Mirrors care_schedule.plant_watering_due: a fresh reading beats the calendar, but a dry one
+    // taken before the last watering waits for the next reading.
+    const watered = plant.last_watered ? toDateTime(plant.last_watered, timezone) : null;
+    let sensor: WateringStatus["sensor"];
+    if (moisture !== null && threshold !== null) {
+        const readAt = DateTime.fromISO(plant.moisture_at as string, { zone: "utc" });
+        const wateredSince = watered?.isValid && watered.toMillis() > readAt.toMillis();
+        sensor = moisture < threshold ? (wateredSince ? undefined : "dry") : "moist";
+    }
+    if (!intervalDays && !sensor) return null;
 
     let daysUntilDue = 0;
-    const wateredOn = plant.last_watered ? toDateTime(plant.last_watered, timezone).startOf("day") : null;
-    if (wateredOn?.isValid) {
+    const wateredOn = watered?.isValid ? watered.startOf("day") : null;
+    if (intervalDays && wateredOn) {
         daysUntilDue = intervalDays - Math.round(today.diff(wateredOn, "days").days);
     }
+    if (sensor === "dry") daysUntilDue = Math.min(intervalDays ? daysUntilDue : 0, 0);
+    if (sensor === "moist") daysUntilDue = Math.max(intervalDays ? daysUntilDue : 1, 1);
     // "Soil still moist": not due before that day.
     let snoozed = false;
     if (plant.watering_snoozed_until) {
@@ -65,7 +97,15 @@ export const getWateringStatus = (
             daysUntilDue = Math.max(daysUntilDue, Math.round(until.diff(today, "days").days));
         }
     }
-    return { intervalDays, daysUntilDue, needsWater: daysUntilDue <= 0, winter, snoozed };
+    return {
+        intervalDays: intervalDays || null,
+        daysUntilDue,
+        needsWater: daysUntilDue <= 0,
+        winter,
+        snoozed,
+        ...(moisture !== null ? { moisture } : {}),
+        ...(sensor ? { sensor } : {}),
+    };
 };
 
 export interface FertilizingStatus {
@@ -107,6 +147,8 @@ export const formatFertilizingDue = (status: FertilizingStatus): string => {
 };
 
 export const formatWateringDue = (status: WateringStatus): string => {
+    if (status.sensor === "dry" && !status.snoozed) return "Soil is dry";
+    if (status.sensor === "moist" && !status.snoozed && status.daysUntilDue === 1) return "Soil still moist";
     if (status.daysUntilDue < 0) {
         const days = -status.daysUntilDue;
         return `Overdue ${days} day${days === 1 ? "" : "s"}`;
@@ -117,7 +159,7 @@ export const formatWateringDue = (status: WateringStatus): string => {
 };
 
 export const wateringBadgeVariant = (status: WateringStatus): "due" | "soon" | "ok" =>
-    status.needsWater ? "due" : status.daysUntilDue === 1 ? "soon" : "ok";
+    status.needsWater ? "due" : status.daysUntilDue === 1 && status.sensor !== "moist" ? "soon" : "ok";
 
 export const formatLastWateredShort = (lastWatered: Plant["last_watered"] | null, timezone: string): string => {
     if (!lastWatered) return "Never watered";

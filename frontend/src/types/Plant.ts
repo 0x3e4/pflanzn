@@ -32,6 +32,13 @@ export interface Plant {
     /** Toxic when eaten; null = not known. */
     toxic_to_pets?: boolean | null;
     toxic_to_people?: boolean | null;
+    /** Soil moisture sensor in the pot (the id it reports with); null = none. */
+    sensor_id?: string | null;
+    /** With a sensor: water when the soil moisture drops below this %. */
+    moisture_min?: number | null;
+    /** The sensor's latest reading in % and when (ISO, UTC); ignored when older than a day. */
+    moisture?: number | null;
+    moisture_at?: string | null;
     /** The latest care event of each kind ("repotted", "pruned", …), ISO in TZ */
     last_care?: Record<string, string>;
     /** Only in list responses (GET /plants/?summary=true), where the history lists are empty. */

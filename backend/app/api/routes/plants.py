@@ -57,6 +57,7 @@ from app.schemas import (
     WateringSnooze,
 )
 from app.services import care_schedule, plant_reference
+from app.services import sensors as sensor_service
 from app.services.llm_client import LLMClient
 from app.services.plantnet import PlantNetError, PlantNetQuotaError, identify_species_via_plantnet, quota_status
 from app.utils.errors import public_error
@@ -155,6 +156,8 @@ def create_plant(plant_data: PlantCreate, db: Session = Depends(get_db), current
         fertilize_in_winter=plant_data.fertilize_in_winter,
         toxic_to_pets=plant_data.toxic_to_pets,
         toxic_to_people=plant_data.toxic_to_people,
+        sensor_id=(plant_data.sensor_id or "").strip() or None,
+        moisture_min=plant_data.moisture_min,
     )
     db.add(new_plant)
     db.commit()
@@ -169,6 +172,10 @@ PLANT_CARE_FIELDS = (
     "fertilize_in_winter",
     "toxic_to_pets",
     "toxic_to_people",
+    "sensor_id",
+    "moisture_min",
+    "moisture",
+    "moisture_at",
 )
 
 
@@ -388,9 +395,13 @@ def update_plant(plant_id: int, plant_data: PlantUpdate, db: Session = Depends(g
     if not plant:
         raise HTTPException(status_code=404, detail="Plant not found")
 
-    for key, value in plant_data.model_dump(exclude_unset=True).items():
+    changes = plant_data.model_dump(exclude_unset=True)
+    sensor_changed = "sensor_id" in changes and changes["sensor_id"] != plant.sensor_id
+    for key, value in changes.items():
         logger.debug(f"Updating {key} to {value} for plant ID {plant_id}")
         setattr(plant, key, value)
+    if sensor_changed:
+        sensor_service.link_plant(db, plant)
 
     db.commit()
     db.refresh(plant)

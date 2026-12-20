@@ -591,7 +591,9 @@ export default function Plants() {
 
     const wateringStatuses = new Map(plants.map((p) => [p.id, getWateringStatus(p, timezone)]));
     const plantsNeedingWater = plants.filter((p) => !p.is_archived && wateringStatuses.get(p.id)?.needsWater).length;
-    const hasWateringSchedules = plants.some((p) => !p.is_archived && p.watering_interval_days);
+    const hasWateringSchedules = plants.some(
+        (p) => !p.is_archived && (p.watering_interval_days || (p.sensor_id && p.moisture_min)),
+    );
     const needsFertilizer = (p: Plant) => Boolean(getFertilizingStatus(p, timezone)?.needsFertilizer);
     const isToxic = (p: Plant) => Boolean(p.toxic_to_pets || p.toxic_to_people);
     const plantsNeedingFertilizer = plants.filter((p) => !p.is_archived && needsFertilizer(p)).length;

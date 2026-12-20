@@ -145,6 +145,8 @@ class Settings(BaseSettings):
     APPRISE_TAG: str = os.getenv("APPRISE_TAG", "")
     # ... or the notification URLs themselves (comma or space separated).
     APPRISE_URLS: str = os.getenv("APPRISE_URLS", "")
+    # Soil sensors (Home Assistant & co.) post readings with this bearer token; empty: no sensors.
+    SENSOR_TOKEN: str = os.getenv("SENSOR_TOKEN", "")
     AUDIT_ENABLED: bool = _truthy(os.getenv("AUDIT_ENABLED"), default=True)
     # Largest accepted request body (uploads), enforced before the body is parsed.
     MAX_UPLOAD_MB: int = int(os.getenv("MAX_UPLOAD_MB") or 30)

@@ -95,6 +95,8 @@ import {
     ToxicitySection,
     WinterIntervalRow,
 } from "../components/CareScheduleFields";
+import SoilSensorSection from "../components/SoilSensorSection";
+import MoistureChip from "../components/MoistureChip";
 import {
     WATERING_AMOUNTS,
     WateringAmount,
@@ -1297,6 +1299,7 @@ export default function PlantDetails() {
                                                 {formatWateringDue(status)}
                                             </span>
                                         )}
+                                        <MoistureChip status={status} />
                                         {status?.snoozed && (
                                             <span className="plant-snoozed">
                                                 Postponed: soil still moist
@@ -1721,7 +1724,9 @@ export default function PlantDetails() {
                             </label>
                             {!plant.watering_interval_days && (
                                 <small className="plant-interval-hint">
-                                    Set an interval to show this plant under #needs_water when it is due.
+                                    {plant.sensor_id && plant.moisture_min
+                                        ? "No interval: the soil sensor alone says when it is due."
+                                        : "Set an interval to show this plant under #needs_water when it is due."}
                                 </small>
                             )}
                             <label className="plant-interval-row">
@@ -1749,6 +1754,10 @@ export default function PlantDetails() {
                                 <WinterIntervalRow plant={plant} disabled={!isLoggedIn} onSaved={mergePlant} />
                             ) : null}
                         </div>
+                    )}
+
+                    {!plant.is_archived && (
+                        <SoilSensorSection plant={plant} disabled={!isLoggedIn} onSaved={mergePlant} />
                     )}
 
                     {!plant.is_archived && (
