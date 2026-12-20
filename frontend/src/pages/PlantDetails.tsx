@@ -825,7 +825,9 @@ export default function PlantDetails() {
                 }
                 {
                     const given = amountWords(activity.activity_data?.amount);
-                    return `Plant was watered${given ? ` ${given}` : ""}${userName ? ` by ${userName}` : ""}`;
+                    const sitter = activity.activity_data?.sitter;
+                    const by = sitter ? `${sitter} (plant sitter)` : userName;
+                    return `Plant was watered${given ? ` ${given}` : ""}${by ? ` by ${by}` : ""}`;
                 }
             case "fertilizing":
                 return `Plant was fertilized${userName ? ` by ${userName}` : ""}`;

@@ -141,6 +141,35 @@ class PlantFertilizingResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+class SitterLinkCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    until: date  # the last day (local) the link works
+    message: Optional[str] = Field(None, max_length=2000)
+
+class SitterLinkResponse(BaseModel):
+    id: int
+    token: str
+    name: str
+    message: Optional[str] = None
+    expires_at: datetime
+    created_at: datetime
+    last_used_at: Optional[datetime] = None
+    created_by: Optional[str] = None
+
+    @field_serializer("expires_at", "created_at", "last_used_at")
+    def _utc(self, value: Optional[datetime]) -> Optional[str]:
+        return _as_utc(value) if value is not None else None
+
+class SitterWater(BaseModel):
+    plant_ids: List[int] = Field(..., min_length=1, max_length=200)
+
+class SitterPlantAction(BaseModel):
+    plant_id: int
+
+class SitterNote(BaseModel):
+    plant_id: int
+    text: str = Field(..., min_length=1, max_length=2000)
+
 CareEventKind = Literal["repotted", "pruned", "pests", "treated", "propagated", "other"]
 
 class PlantCareEventCreate(BaseModel):

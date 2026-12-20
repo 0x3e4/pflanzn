@@ -185,6 +185,29 @@ The plants list:
 
 View, filter and sort are remembered per device.
 
+## Plant sitter
+
+Going away? **Manage → Plant sitter** creates a link for whoever waters your plants: their name, the
+last day the link works (at most 120 days ahead) and, if you like, a message ("the watering can is
+under the sink"). *Create link and copy it* puts the link on your clipboard; *Share* on a phone
+hands it to a messenger.
+
+The link opens a page of its own, made for a phone, without an account and without the rest of
+Pflanzn. It greets the sitter, shows your message and lists every plant with a watering schedule:
+the ones due today first, each with a photo (so the fern can be told from the other fern), where it
+stands (room or *Outside*), how much water and a *Toxic to pets* note where it applies. For each
+plant the sitter can tap:
+
+- **Watered**, or *Watered all* for every due plant at once. The watering is logged with the
+  plant's usual amount and shows in its feed as "watered by Anna (plant sitter)".
+- **Soil still moist**: the plant comes back tomorrow, like [Ask tomorrow](#still-moist-ask-tomorrow).
+- **Note**: a message on the plant's timeline, "From Anna (plant sitter): yellow leaves".
+
+That is all a sitter link can do; it can't see archived plants, notes or anything else. The list
+under Manage shows when each link was last opened; deleting a link stops it at once, and it stops
+by itself after its last day. See [Access](../access.md#plant-sitter-links) for how the link is
+protected.
+
 ## Archive
 
 A plant that died or was given away can be **archived** with a reason instead of deleted. It drops

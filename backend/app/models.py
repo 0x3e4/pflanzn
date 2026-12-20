@@ -102,6 +102,8 @@ class PlantWatering(Base):
     snowfall_cm = Column(Float, nullable=True)
     # By hand: how much was given ("little" | "moderate" | "plenty"), NULL = not said
     amount = Column(String(16), nullable=True)
+    # Watered through a sitter link: the sitter's name (user_id is then the link's creator)
+    sitter = Column(String(100), nullable=True)
 
     user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
 
@@ -263,6 +265,23 @@ class ShareLink(Base):
     alias = Column(String(255), unique=True, nullable=False, index=True)
     expires_at = Column(DateTime, nullable=True)  # NULL = never expires
     created_at = Column(DateTime, default=func.now(), nullable=False)
+    created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+    created_by = relationship("User")
+
+
+class SitterLink(Base):
+    """A link for whoever looks after the plants while you're away: it shows the plants with a
+    watering schedule and lets them water, postpone and leave a note, nothing else, until it expires."""
+    __tablename__ = "sitter_links"
+
+    id = Column(Integer, primary_key=True, index=True)
+    token = Column(String(64), unique=True, nullable=False, index=True)
+    name = Column(String(100), nullable=False)  # who looks after them: "Anna"
+    message = Column(Text, nullable=True)  # instructions from the owner
+    expires_at = Column(DateTime, nullable=False)  # UTC
+    created_at = Column(DateTime, default=func.now(), nullable=False)
+    last_used_at = Column(DateTime, nullable=True)
     created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
     created_by = relationship("User")

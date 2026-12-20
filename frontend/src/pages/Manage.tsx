@@ -27,6 +27,7 @@ import Skeleton from "react-loading-skeleton";
 import "react-loading-skeleton/dist/skeleton.css";
 import CustomizePanel from "../components/CustomizePanel";
 import ExportPanel from "../components/ExportPanel";
+import SitterPanel from "../components/SitterPanel";
 
 type ManageSection =
     | "profile"
@@ -40,6 +41,7 @@ type ManageSection =
     | "tags"
     | "waterings"
     | "export"
+    | "sitter"
     | "customize"
     | "weather"
     | "integrations"
@@ -55,6 +57,7 @@ const LINKABLE_SECTIONS: ManageSection[] = [
     "weather",
     "integrations",
     "export",
+    "sitter",
     "mcp",
     "customize",
     "support",
@@ -320,6 +323,14 @@ const Manage: React.FC = () => {
                             Share
                         </li>
                     )}
+                    {(authMode === "no" || isLoggedIn) && (
+                        <li
+                            className={`sidebar-subsection ${activeSection === "sitter" ? "active" : ""}`}
+                            onClick={() => setActiveSection("sitter")}
+                        >
+                            Plant sitter
+                        </li>
+                    )}
                     {showFloorPlans && (
                         <li
                             className={`sidebar-subsection ${activeSection === "floorplans" ? "active" : ""}`}
@@ -439,6 +450,8 @@ const Manage: React.FC = () => {
                 {activeSection === "waterings" && (authMode === "no" || user?.role === "admin") && <WateringsPanel />}
 
                 {activeSection === "export" && (authMode === "no" || user?.role === "admin") && <ExportPanel />}
+
+                {activeSection === "sitter" && (authMode === "no" || isLoggedIn) && <SitterPanel />}
 
                 {activeSection === "share" && showShare && user?.role === "admin" && <SharePanel />}
 

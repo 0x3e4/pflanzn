@@ -1,0 +1,328 @@
+/* The plant sitter's page: phone first, big targets, no app chrome. */
+.sitter-page {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 20px 16px 48px;
+    color: var(--text-color);
+}
+
+.sitter-header {
+    margin-bottom: 20px;
+}
+
+.sitter-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 12px;
+    color: var(--muted-text-color);
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.sitter-header h1 {
+    margin: 0 0 6px;
+    font-size: clamp(1.35rem, 4.5vw, 1.8rem);
+    line-height: 1.25;
+}
+
+.sitter-until {
+    margin: 0;
+    color: var(--muted-text-color);
+}
+
+.sitter-message {
+    margin: 0 0 24px;
+    padding: 14px 16px;
+    border-left: 4px solid var(--button-primary-bg);
+    border-radius: 10px;
+    background: var(--card-background);
+}
+
+.sitter-message p {
+    margin: 0;
+    white-space: pre-wrap;
+    line-height: 1.5;
+}
+
+.sitter-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.sitter-page h2 {
+    margin: 24px 0 12px;
+    font-size: 1.15rem;
+}
+
+.sitter-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.sitter-plant {
+    padding: 14px;
+    border: 1px solid var(--card-border);
+    border-radius: 14px;
+    background: var(--card-background);
+}
+
+.sitter-plant.is-due {
+    border-color: color-mix(in srgb, var(--status-due-bg) 45%, var(--card-border));
+}
+
+.sitter-plant-main {
+    display: flex;
+    gap: 14px;
+}
+
+.sitter-photo {
+    width: 88px;
+    height: 88px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    object-fit: cover;
+    background: var(--status-ok-bg);
+}
+
+.sitter-initial {
+    display: grid;
+    place-items: center;
+    color: var(--status-ok-ink);
+    font-size: 1.6rem;
+    font-weight: 800;
+}
+
+.sitter-plant-text {
+    min-width: 0;
+}
+
+.sitter-plant-text h3 {
+    margin: 0;
+    font-size: 1.1rem;
+}
+
+.sitter-species,
+.sitter-where,
+.sitter-last {
+    margin: 2px 0 0;
+    color: var(--muted-text-color);
+    font-size: 0.9rem;
+}
+
+.sitter-species {
+    font-style: italic;
+}
+
+.sitter-where:empty {
+    display: none;
+}
+
+.sitter-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    margin-top: 8px;
+}
+
+.sitter-due {
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--status-ok-bg);
+    color: var(--status-ok-ink);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.sitter-plant.is-due .sitter-due {
+    background: color-mix(in srgb, var(--status-due-bg) 16%, transparent);
+    color: var(--status-due-text);
+}
+
+.sitter-due.is-overdue {
+    font-weight: 700;
+}
+
+.sitter-page .water-amount {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--water-text);
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.sitter-page .water-amount-drops {
+    display: inline-flex;
+    gap: 2px;
+    font-size: 0.75rem;
+}
+
+.sitter-page .water-amount-drops svg {
+    opacity: 0.28;
+}
+
+.sitter-page .water-amount-drops svg.is-on {
+    opacity: 1;
+}
+
+.sitter-toxic {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--status-due-text);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.sitter-done {
+    margin: 10px 0 0;
+    color: var(--button-primary-bg);
+    font-weight: 600;
+}
+
+[data-theme="dark"] .sitter-done {
+    color: var(--status-ok-ink);
+}
+
+.sitter-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.sitter-actions button,
+.sitter-water-all,
+.sitter-note button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 0 16px;
+    border-radius: 12px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.sitter-water {
+    border: none;
+    background: var(--water-bg);
+    color: var(--water-ink);
+}
+
+.sitter-water:hover:not(:disabled) {
+    background: var(--water-hover);
+}
+
+.sitter-secondary {
+    border: 1px solid var(--card-border);
+    background: transparent;
+    color: var(--text-color);
+}
+
+.sitter-actions button:disabled,
+.sitter-water-all:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.sitter-note {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 12px;
+}
+
+.sitter-note label {
+    font-size: 0.9rem;
+    color: var(--muted-text-color);
+}
+
+.sitter-note textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--background-color);
+    color: var(--text-color);
+    font: inherit;
+}
+
+.sitter-note button {
+    align-self: flex-start;
+}
+
+.sitter-empty,
+.sitter-loading {
+    color: var(--muted-text-color);
+}
+
+.sitter-gone {
+    margin-top: 18vh;
+    text-align: center;
+}
+
+.sitter-gone svg {
+    font-size: 2.5rem;
+    color: var(--muted-text-color);
+}
+
+.sitter-gone h1 {
+    margin: 16px 0 8px;
+    font-size: 1.3rem;
+}
+
+.sitter-gone p {
+    color: var(--muted-text-color);
+}
+
+.sitter-flash {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    max-width: calc(100% - 32px);
+    padding: 12px 16px;
+    border-radius: 10px;
+    background: var(--status-due-bg);
+    color: var(--status-due-ink);
+    font-weight: 600;
+    box-shadow: 0 6px 20px rgb(var(--shadow-rgb) / 0.3);
+}
+
+@media (max-width: 520px) {
+    .sitter-photo {
+        width: 72px;
+        height: 72px;
+    }
+
+    /* Water gets the full row; the two quieter buttons share the next one. */
+    .sitter-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .sitter-actions .sitter-water {
+        grid-column: 1 / -1;
+    }
+
+    .sitter-water-all {
+        width: 100%;
+    }
+
+    .sitter-note button {
+        align-self: stretch;
+    }
+}

@@ -132,7 +132,8 @@ def build_export(db: Session, include_photos: bool = True) -> tuple[str, dict]:
                 entry["waterings"] = [
                     {"at": _utc(w.watered_at), "amount": w.amount,
                      "source": "weather" if w.user_id is None and w.rainfall_mm is not None else "manual",
-                     "rainfall_mm": w.rainfall_mm, "snowfall_cm": w.snowfall_cm, "by": users.get(w.user_id)}
+                     "rainfall_mm": w.rainfall_mm, "snowfall_cm": w.snowfall_cm, "by": users.get(w.user_id),
+                     "sitter": w.sitter}
                     for w in waterings.get(plant.id, [])
                 ]
                 entry["fertilizings"] = [
@@ -178,11 +179,12 @@ def build_export(db: Session, include_photos: bool = True) -> tuple[str, dict]:
                 ),
             ))
             archive.writestr("waterings.csv", _csv(
-                ["plant_id", "plant", "watered_at_utc", "amount", "source", "rainfall_mm", "snowfall_cm", "by"],
+                ["plant_id", "plant", "watered_at_utc", "amount", "source", "rainfall_mm", "snowfall_cm", "by",
+                 "sitter"],
                 (
                     [w.plant_id, names.get(w.plant_id), w.watered_at, w.amount,
                      "weather" if w.user_id is None and w.rainfall_mm is not None else "manual",
-                     w.rainfall_mm, w.snowfall_cm, users.get(w.user_id)]
+                     w.rainfall_mm, w.snowfall_cm, users.get(w.user_id), w.sitter]
                     for rows in waterings.values() for w in rows
                 ),
             ))

@@ -9,6 +9,7 @@ import PlantDetails from "./pages/PlantDetails";
 import Login from "./pages/Login";
 import Manage from "./pages/Manage";
 import OAuthAuthorize from "./pages/OAuthAuthorize";
+import SitterPage from "./pages/SitterPage";
 import Navbar from "./components/Navbar";
 import ScrollToTopButton from "./components/ScrollToTopButton";
 import LoadingOverlay from "./components/LoadingOverlay";
@@ -178,7 +179,22 @@ function AppShell() {
     );
 }
 
+// A plant sitter's link (/sitter/<token>) is its own page: no account, so none of the app's
+// sign-in, share-link or navigation machinery runs (OIDC would otherwise send them to a login).
+const sitterToken = (): string | null => {
+    const match = window.location.pathname.match(/^\/sitter\/([A-Za-z0-9_-]+)\/?$/);
+    return match ? match[1] : null;
+};
+
 export default function App() {
+    const token = sitterToken();
+    if (token) {
+        return (
+            <ConfigProvider>
+                <SitterPage token={token} />
+            </ConfigProvider>
+        );
+    }
     return (
         <ConfigProvider>
             <AuthProvider>

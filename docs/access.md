@@ -29,9 +29,20 @@ controls; each page shows a "Sign in to …" line instead.
 
 ## Share links
 
-Under Manage → Share you create token links to a read-only view of the collection, for a friend
-who waters while you are away or for showing off. A link can expire after a set time or never,
+Under Manage → Share you create token links to a read-only view of the collection, for showing it
+off. For a friend who waters while you are away, a [plant sitter link](#plant-sitter-links) is the
+better fit: it can log the watering too. A link can expire after a set time or never,
 and can be deleted at any time.
+
+## Plant sitter links
+
+A [plant sitter link](guide/plants.md#plant-sitter) works without an account: its random token
+(32 characters) is the only key. It can list the plants with a watering schedule with their latest
+photo, log waterings, postpone a watering by a day and add a note, nothing else, and only until the
+end of its last day (at most 120 days). Any member can create one and delete one under Manage →
+Plant sitter; share links and anonymous readers can't. The sitter's waterings count as the
+creator's, with the sitter's name on them, and every action is in the audit log. Send the link like
+a key: anyone who has it can do what the sitter can until it expires or you delete it.
 
 ## Locations
 

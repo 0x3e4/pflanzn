@@ -428,7 +428,8 @@ def get_plant(ctx: ToolContext, args: dict) -> dict:
         "recent_waterings": [
             {
                 "at": _iso(w.watered_at),
-                "source": _watering_source(w) or "manual",
+                "source": _watering_source(w) or ("sitter" if w.sitter else "manual"),
+                "sitter": w.sitter,
                 "amount": w.amount,
                 "rainfall_mm": w.rainfall_mm,
                 "snowfall_cm": w.snowfall_cm,

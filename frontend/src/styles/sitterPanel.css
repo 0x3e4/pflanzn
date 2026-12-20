@@ -1,0 +1,170 @@
+.sitter-panel {
+    max-width: 820px;
+}
+
+.sitter-panel h2 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.sitter-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 220px);
+    gap: 12px 16px;
+    margin: 16px 0 24px;
+    padding: 16px;
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    background: var(--card-background);
+}
+
+.sitter-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.9rem;
+}
+
+.sitter-form label span {
+    color: var(--muted-text-color);
+    font-size: 0.8rem;
+}
+
+.sitter-form input,
+.sitter-form textarea {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 42px;
+    padding: 8px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--background-color);
+    color: var(--text-color);
+    font: inherit;
+}
+
+.sitter-form-message {
+    grid-column: 1 / -1;
+}
+
+.sitter-create {
+    grid-column: 1 / -1;
+    justify-self: start;
+    min-height: 44px;
+    padding: 0 18px;
+    border: none;
+    border-radius: 10px;
+    background: var(--button-primary-bg);
+    color: var(--button-primary-ink);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.sitter-create:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.sitter-panel h3 {
+    margin: 0 0 10px;
+}
+
+.sitter-panel-muted {
+    color: var(--muted-text-color);
+}
+
+.sitter-links {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    background: var(--card-background);
+}
+
+.sitter-links li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+}
+
+.sitter-links li + li {
+    border-top: 1px solid var(--card-border);
+}
+
+.sitter-links li.is-expired {
+    opacity: 0.6;
+}
+
+.sitter-link-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.sitter-link-text span {
+    color: var(--muted-text-color);
+    font-size: 0.85rem;
+}
+
+.sitter-link-message {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sitter-link-actions {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.sitter-link-actions button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-color);
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.sitter-link-actions .sitter-link-delete:hover {
+    color: var(--status-due-text);
+}
+
+@media (max-width: 600px) {
+    .sitter-form {
+        grid-template-columns: 1fr;
+        padding: 12px;
+    }
+
+    .sitter-create {
+        justify-self: stretch;
+    }
+
+    .sitter-links li {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .sitter-link-actions button {
+        flex: 1;
+        justify-content: center;
+        min-height: 44px;
+    }
+
+    .sitter-link-actions .sitter-link-delete {
+        flex: 0 0 44px;
+    }
+}

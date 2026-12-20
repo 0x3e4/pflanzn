@@ -37,6 +37,8 @@ const shouldRedirectToLogin = () => {
     }
 
     const pathname = window.location.pathname;
+    // A plant sitter's page works without an account: never send them to the login.
+    if (pathname.startsWith("/sitter/")) return false;
     const isManageRoute = pathname.startsWith("/manage");
     return getConfig().showProtectedView || isManageRoute;
 };

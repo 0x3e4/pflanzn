@@ -118,6 +118,8 @@ def _ensure_weather_schema():
             _execute_ddl("ALTER TABLE plant_waterings ADD COLUMN snowfall_cm FLOAT NULL")
         if "amount" not in watering_columns:
             _execute_ddl("ALTER TABLE plant_waterings ADD COLUMN amount VARCHAR(16) NULL")
+        if "sitter" not in watering_columns:
+            _execute_ddl("ALTER TABLE plant_waterings ADD COLUMN sitter VARCHAR(100) NULL")
 
     if "plants" in tables:
         plant_columns = {column["name"] for column in inspector.get_columns("plants")}

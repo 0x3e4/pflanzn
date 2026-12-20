@@ -1238,8 +1238,9 @@ def get_plant_activities(
         activity_data = {
             "watering_id": watering.id,
             "user_name": watering.created_by.username if watering.created_by else None,
-            "is_auto_watered": watering.user_id is None,
+            "is_auto_watered": watering.user_id is None and not watering.sitter,
             "amount": watering.amount,
+            "sitter": watering.sitter,
         }
         if watering.user_id is None:
             activity_data["rainfall_threshold_mm"] = settings.WEATHER_RAINFALL_THRESHOLD_MM
