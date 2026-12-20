@@ -24,7 +24,7 @@ import { HomeAreas, HomeLately, HomeReminders, HomeRhythm } from "../components/
 import { relativeDay } from "../services/dates";
 import { useUiPreferences } from "../hooks/useUiPreferences";
 import { HomeSection } from "../config/uiPreferences";
-import { amountPhrase } from "../services/wateringAmount";
+import WaterAmount from "../components/WaterAmount";
 
 type HomeOverview = {
     active: number;
@@ -207,19 +207,18 @@ export default function Home() {
                                                 )}
                                                 <span className="home-due-names">
                                                     <span className="home-due-name">{plant.name}</span>
-                                                    {(plant.species || plant.watering_amount) && (
-                                                        <span className="home-due-species">
-                                                            {[plant.species, amountPhrase(plant.watering_amount)]
-                                                                .filter(Boolean)
-                                                                .join(" · ")}
-                                                        </span>
+                                                    {plant.species && (
+                                                        <span className="home-due-species">{plant.species}</span>
                                                     )}
                                                 </span>
                                             </Link>
-                                            <span
-                                                className={`watering-badge watering-badge--${wateringBadgeVariant(status)}`}
-                                            >
-                                                {formatWateringDue(status)}
+                                            <span className="home-due-status">
+                                                <span
+                                                    className={`home-due-pill${status.daysUntilDue < 0 ? " home-due-pill--overdue" : ""}`}
+                                                >
+                                                    {formatWateringDue(status)}
+                                                </span>
+                                                <WaterAmount amount={plant.watering_amount} />
                                             </span>
                                             {canWater && (
                                                 <button

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 ### Changed
+- Home page: the status of a plant that needs water is a calmer, tinted chip (an overdue one has a ringed dot). Beneath it is the plant's usual amount per watering as one to three drops and its name, rather than in small print after the species.
 
 ### Fixed
 

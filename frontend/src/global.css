@@ -67,6 +67,8 @@
     --water-bg: var(--octal-color);
     --water-ink: var(--text-on-fill);
     --water-hover: var(--nonal-color);
+    /* Watering blue as text and icons on the page (the fill is too dark for that here). */
+    --water-text: #9db0f2;
     /* Watering status, the same everywhere: due (water now), soon, ok. */
     --status-due-bg: #af4c4c;
     /* "Due" as text on the page, not on a badge: the badge red is too dark for small text here (2.8:1). */
@@ -137,6 +139,7 @@
     --button-primary-bg: #2f6a3e;
     --button-primary-ink: #fbfdfb;
     --button-primary-hover: #24532f;
+    --water-text: #3949ab;
     --status-due-bg: #c62828;
     --status-due-text: #b3261e;
     --status-soon-bg: #f0c05a;

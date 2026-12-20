@@ -170,9 +170,69 @@
     white-space: nowrap;
 }
 
-.home-due-row .watering-badge {
+/* Status and amount, stacked at the right of a due plant. */
+.home-due-status {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+/* A tinted chip with a dot: the status red without a heavy fill (only due plants are listed). */
+.home-due-pill {
+    --pill: var(--status-due-bg);
+    --pill-text: var(--status-due-text);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 11px 4px 9px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--pill) 45%, transparent);
+    background: color-mix(in srgb, var(--pill) 16%, transparent);
+    color: var(--pill-text);
     font-size: 0.8rem;
-    padding: 4px 10px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.home-due-pill::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--pill);
+}
+
+/* Overdue: the dot gets a halo, so it reads apart from "Water today" without a new colour. */
+.home-due-pill--overdue::before {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--pill) 30%, transparent);
+}
+
+/* The usual amount per watering: one to three drops and its name. */
+.water-amount {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--water-text);
+    font-size: 0.8rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.water-amount-drops {
+    display: inline-flex;
+    gap: 2px;
+    font-size: 0.7rem;
+}
+
+.water-amount-drops svg {
+    opacity: 0.28;
+}
+
+.water-amount-drops svg.is-on {
+    opacity: 1;
 }
 
 .home-due-water {
@@ -678,9 +738,13 @@
         gap: 12px;
     }
 
-    .home-due-row .watering-badge {
+    .home-due-status {
         grid-area: badge;
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
         justify-self: start;
+        gap: 4px 12px;
         margin-left: 64px;
     }
 

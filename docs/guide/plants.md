@@ -9,7 +9,8 @@ description and a timeline of everything that happened to it.
 
 The home page answers one question: **what needs water today?** It lists every plant whose
 schedule is due, each with its own *Water* button, and *Water all* waters the whole list in one go.
-Next to it, *Coming up* shows the plants due next. Below are the collection figures and the most
+Beside each plant is how overdue it is and, when the plant has one, its usual
+[amount](#how-much-water): one to three drops (*A little*, *Moderate*, *Plenty*). Next to it, *Coming up* shows the plants due next. Below are the collection figures and the most
 recently photographed plants, and then three blocks:
 
 - **Lately**: what happened in the last two weeks across all plants. A "Water all" or a rainy day is
