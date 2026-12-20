@@ -342,7 +342,8 @@ export const deletePlantNote = async (plantId: number, noteId: number) => {
 
 // Activities for calendar/activity log
 // What the activity feed can be narrowed to; "watering" is by hand, "rain" by the weather check.
-export type ActivityFilter = "watering" | "rain" | "fertilizing" | "image_upload" | "note" | "care_advice";
+export type ActivityFilter =
+    "watering" | "rain" | "fertilizing" | "care_event" | "image_upload" | "note" | "care_advice";
 
 export const fetchPlantActivities = async (
     plantId: number,
@@ -357,7 +358,7 @@ export const fetchPlantActivities = async (
         id: string;
         plant_id: number;
         plant_name: string;
-        activity_type: "watering" | "fertilizing" | "care_advice" | "image_upload" | "note";
+        activity_type: "watering" | "fertilizing" | "care_event" | "care_advice" | "image_upload" | "note";
         activity_data: any;
         timestamp: string;
     }>

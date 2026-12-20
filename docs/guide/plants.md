@@ -97,6 +97,26 @@ pets*), and the automatic **`#toxic`** filter on the plants list shows every suc
 before a cat or a toddler moves in. Generating the description with AI fills in what is not set
 yet; check it for your plant, since species and varieties differ.
 
+## Repotting, pruning, pests
+
+Care besides watering and fertilizing goes in with **More → Log repotting, pruning, pests…**: pick
+what was done, add a note if you like ("14 cm pot", "spider mites under the leaves", "neem oil")
+and the day, today unless you pick an earlier one.
+
+| Kind | For |
+| --- | --- |
+| Repotted | A new pot or fresh soil. |
+| Pruned | Cut back, shaped, dead leaves removed. |
+| Pests found | Spider mites, thrips, fungus gnats … |
+| Treated | Against pests or disease, with what. |
+| Propagated | Cuttings, division, offsets. |
+| Other care | Anything else worth remembering. |
+
+Each entry shows in the plant's activity feed (filter *Care*), with a delete button for mistakes,
+and in *Lately* on the home page. Under the watering status the plant page names the latest ones:
+"Repotted 8 months ago · Pruned 3 weeks ago". [Care advice](ai.md#care-advice) takes them into
+account, so the AI knows the plant was repotted last spring or treated for thrips last week.
+
 ## Logging care
 
 On a plant's page:
@@ -110,6 +130,8 @@ On a plant's page:
 - **Environment**: *Outdoor plant*, *Reaches rain* and the *Weather zone* decide whether
   [rain and snow count as watering](#rain-counts-as-watering).
 - **Fertilize** logs fertilizing.
+- **More → Log repotting, pruning, pests…** logs the rest of a plant's care, see
+  [Repotting, pruning, pests](#repotting-pruning-pests).
 - **Add photo** adds a photo to the plant's photo timeline. JPG, PNG, WebP and HEIC are accepted;
   every upload is stored in three sizes.
 - **More** holds the rest: identification, AI care advice and description, archiving, deleting.

@@ -64,6 +64,7 @@ import {
     faChevronDown,
     faChevronUp,
     faClock,
+    faTrowel,
 } from "@fortawesome/free-solid-svg-icons";
 import EditableDiv from "../components/EditableDiv";
 import "../styles/plantDetails.css";
@@ -85,6 +86,9 @@ import {
     getWateringStatus,
     wateringBadgeVariant,
 } from "../services/wateringSchedule";
+import CareEventDialog from "../components/CareEventDialog";
+import { careEventKind, deleteCareEvent } from "../services/careEvents";
+import { relativeDay } from "../services/dates";
 import {
     FertilizingSchedule,
     ToxicityBadges,
@@ -175,6 +179,7 @@ export default function PlantDetails() {
     // With the time: how much was given this once ("" = the plant's usual amount)
     const [waterAmount, setWaterAmount] = useState<WateringAmount | "">("");
     const [moreOpen, setMoreOpen] = useState(false);
+    const [careEventOpen, setCareEventOpen] = useState(false);
     const moreRef = useRef<HTMLDivElement>(null);
     const [feedExpanded, setFeedExpanded] = useState(false);
     // The feed loads a page at a time; a full page means there may be more behind it.
@@ -768,8 +773,10 @@ export default function PlantDetails() {
         }
     };
 
-    const getActivityIcon = (activityType: string) => {
+    const getActivityIcon = (activityType: string, data?: { kind?: string }) => {
         switch (activityType) {
+            case "care_event":
+                return careEventKind(data?.kind).icon;
             case "watering":
                 return faDroplet;
             case "fertilizing":
@@ -787,6 +794,8 @@ export default function PlantDetails() {
 
     const getActivityTitle = (activity: any) => {
         switch (activity.activity_type) {
+            case "care_event":
+                return careEventKind(activity.activity_data?.kind).title;
             case "watering":
                 return "Watered";
             case "fertilizing":
@@ -820,6 +829,10 @@ export default function PlantDetails() {
                 }
             case "fertilizing":
                 return `Plant was fertilized${userName ? ` by ${userName}` : ""}`;
+            case "care_event":
+                return `${activity.activity_data?.note || careEventKind(activity.activity_data?.kind).title}${
+                    userName ? ` (${userName})` : ""
+                }`;
             case "care_advice":
                 return `${activity.activity_data?.advice || "Care advice was generated"}${
                     userName ? ` by ${userName}` : ""
@@ -830,6 +843,18 @@ export default function PlantDetails() {
                 return `${activity.activity_data?.note || "A new note was added"}${userName ? ` by ${userName}` : ""}`;
             default:
                 return "";
+        }
+    };
+
+    const handleDeleteCareEvent = async (eventId: number | undefined) => {
+        if (!plant || !eventId || !window.confirm("Delete this entry?")) return;
+        try {
+            await deleteCareEvent(plant.id, eventId);
+            const refreshed = await fetchSinglePlant(plant.id);
+            setPlant((current) => (current ? { ...current, last_care: refreshed.last_care ?? {} } : current));
+            loadActivities();
+        } catch (err) {
+            toast.error((err as Error).message);
         }
     };
 
@@ -849,6 +874,7 @@ export default function PlantDetails() {
         deleteModalOpen ||
         archiveModalOpen ||
         notesModalOpen ||
+        careEventOpen ||
         careAdviceModalOpen ||
         actionLoading,
     );
@@ -1031,11 +1057,25 @@ export default function PlantDetails() {
                     (feedExpanded ? feedActivities : feedActivities.slice(0, FEED_PREVIEW)).map((activity) => (
                         <div key={activity.id} className="activity-item">
                             <div className={`activity-icon ${activity.activity_type}`}>
-                                <FontAwesomeIcon icon={getActivityIcon(activity.activity_type)} size="sm" />
+                                <FontAwesomeIcon
+                                    icon={getActivityIcon(activity.activity_type, activity.activity_data)}
+                                    size="sm"
+                                />
                             </div>
                             <div className="activity-content">
                                 <div className="activity-header">
                                     <p className="activity-title">{getActivityTitle(activity)}</p>
+                                    {activity.activity_type === "care_event" && isLoggedIn && (
+                                        <button
+                                            type="button"
+                                            className="activity-delete"
+                                            aria-label={`Delete “${getActivityTitle(activity)}”`}
+                                            title="Delete"
+                                            onClick={() => handleDeleteCareEvent(activity.activity_data?.care_event_id)}
+                                        >
+                                            <FontAwesomeIcon icon={faTrash} size="xs" />
+                                        </button>
+                                    )}
                                     <p className="activity-timestamp">
                                         {new Date(activity.timestamp).toLocaleString(locale, {
                                             timeZone: timezone,
@@ -1292,6 +1332,30 @@ export default function PlantDetails() {
                                     : "Not watered yet"}
                             </span>
                         </span>
+                        {(() => {
+                            // The latest of each kind, newest first: "Repotted 8 months ago".
+                            const care = Object.entries(plant.last_care ?? {})
+                                .map(([kind, at]) => ({ kind, at: DateTime.fromISO(at, { zone: timezone }) }))
+                                .filter((c) => c.at.isValid)
+                                .sort((a, b) => b.at.toMillis() - a.at.toMillis())
+                                .slice(0, 3);
+                            return care.length > 0 ? (
+                                <ul className="plant-care-summary" aria-label="Latest care">
+                                    {care.map(({ kind, at }) => {
+                                        const info = careEventKind(kind);
+                                        return (
+                                            <li
+                                                key={kind}
+                                                title={at.setLocale(locale || "en").toLocaleString(DateTime.DATE_MED)}
+                                            >
+                                                <FontAwesomeIcon icon={info.icon} aria-hidden="true" />
+                                                {info.title} {relativeDay(at.startOf("day"))}
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            ) : null;
+                        })()}
                     </div>
 
                     {!isLoggedIn ? (
@@ -1441,6 +1505,18 @@ export default function PlantDetails() {
                                             </button>
                                             {moreOpen && (
                                                 <div className="plant-more-menu" role="menu">
+                                                    <button
+                                                        type="button"
+                                                        role="menuitem"
+                                                        className="log-care-btn"
+                                                        onClick={() => {
+                                                            setMoreOpen(false);
+                                                            setCareEventOpen(true);
+                                                        }}
+                                                    >
+                                                        <FontAwesomeIcon icon={faTrowel} /> Log repotting, pruning,
+                                                        pests…
+                                                    </button>
                                                     {identificationEnabled && (
                                                         <button
                                                             type="button"
@@ -2036,6 +2112,26 @@ export default function PlantDetails() {
             )}
 
             {/* Notes Modal */}
+            {careEventOpen && plant && (
+                <CareEventDialog
+                    plantId={plant.id}
+                    plantName={plant.name}
+                    timezone={timezone}
+                    onClose={() => setCareEventOpen(false)}
+                    onLogged={(event) => {
+                        const at = DateTime.fromISO(event.happened_at, { zone: "utc" }).setZone(timezone);
+                        setPlant((current) => {
+                            if (!current) return current;
+                            const previous = current.last_care?.[event.kind];
+                            const newer = !previous || DateTime.fromISO(previous) < at;
+                            return newer
+                                ? { ...current, last_care: { ...current.last_care, [event.kind]: at.toISO() ?? "" } }
+                                : current;
+                        });
+                        loadActivities();
+                    }}
+                />
+            )}
             {notesModalOpen && (
                 <div className="notes-modal-overlay">
                     <div

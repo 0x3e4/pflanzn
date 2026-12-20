@@ -6,6 +6,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
     faBell,
     faCamera,
+    faClipboardCheck,
     faCloudRain,
     faDroplet,
     faSeedling,
@@ -16,6 +17,7 @@ import { ActivityDay, RecentEvent, fetchActivity, fetchRecent } from "../service
 import { UpcomingReminder, fetchUpcomingReminders } from "../services/ReminderService";
 import { careTotal, heatLevel, heatThresholds } from "../services/careHeat";
 import { relativeDay } from "../services/dates";
+import { careEventKind } from "../services/careEvents";
 import { getWateringStatus } from "../services/wateringSchedule";
 import { Plant } from "../types/Plant";
 
@@ -28,6 +30,7 @@ import { Plant } from "../types/Plant";
 const EVENT_ICON = {
     watering: faDroplet,
     fertilizing: faSeedling,
+    care_event: faClipboardCheck,
     photo: faCamera,
     note: faStickyNote,
     care_advice: faWandMagicSparkles,
@@ -36,6 +39,7 @@ const EVENT_ICON = {
 const EVENT_VERB = {
     watering: "Watered",
     fertilizing: "Fertilized",
+    care_event: "Care",
     photo: "New photo",
     note: "Note",
     care_advice: "New care advice",
@@ -87,12 +91,18 @@ export function HomeLately({ timezone, locale }: { timezone: string; locale: str
                 <ol className="home-lately-list">
                     {events.map((event, i) => {
                         const what =
-                            event.type === "watering" && event.rain ? "Watered by rain" : EVENT_VERB[event.type];
+                            event.type === "watering" && event.rain
+                                ? "Watered by rain"
+                                : event.type === "care_event"
+                                  ? careEventKind(event.kind).title
+                                  : EVENT_VERB[event.type];
+                        const icon =
+                            event.type === "care_event" ? careEventKind(event.kind).icon : EVENT_ICON[event.type];
                         const who = event.by && !(event.type === "watering" && event.rain) ? ` by ${event.by}` : "";
                         return (
                             <li key={`${event.at}-${i}`} className="home-lately-item">
                                 <span className={`home-lately-icon is-${event.rain ? "rain" : event.type}`} aria-hidden>
-                                    <FontAwesomeIcon icon={event.rain ? faCloudRain : EVENT_ICON[event.type]} />
+                                    <FontAwesomeIcon icon={event.rain ? faCloudRain : icon} />
                                 </span>
                                 <span className="home-lately-body">
                                     <PlantNames plants={event.plants} />

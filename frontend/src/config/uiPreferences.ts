@@ -50,7 +50,28 @@ export const HOME_SECTIONS: { id: HomeSection; label: string }[] = [
     { id: "areas", label: "Areas" },
 ];
 
-const ALL_ACTIVITY: ActivityFilter[] = ["watering", "rain", "fertilizing", "image_upload", "note", "care_advice"];
+const ALL_ACTIVITY: ActivityFilter[] = [
+    "watering",
+    "rain",
+    "fertilizing",
+    "care_event",
+    "image_upload",
+    "note",
+    "care_advice",
+];
+// Every type there was before care events: a choice of all of them means all, the new one included.
+export const LEGACY_ALL_ACTIVITY: ActivityFilter[] = [
+    "watering",
+    "rain",
+    "fertilizing",
+    "image_upload",
+    "note",
+    "care_advice",
+];
+export const withNewActivityTypes = (types: ActivityFilter[]): ActivityFilter[] =>
+    LEGACY_ALL_ACTIVITY.every((t) => types.includes(t)) && !types.includes("care_event")
+        ? [...types, "care_event"]
+        : types;
 const PLANTS_SORTS: PlantsSortOption[] = [
     "idDesc",
     "idAsc",
@@ -113,7 +134,7 @@ const normalize = (raw: Partial<UiPreferences> | null | undefined): UiPreference
         ? HOME_SECTIONS.map((s) => s.id).filter((id) => raw!.homeHidden!.includes(id))
         : d.homeHidden;
     const activity = Array.isArray(raw?.activityTypes)
-        ? ALL_ACTIVITY.filter((t) => raw!.activityTypes!.includes(t))
+        ? ALL_ACTIVITY.filter((t) => withNewActivityTypes(raw!.activityTypes!).includes(t))
         : d.activityTypes;
     return {
         defaultWidescreen: Boolean(raw?.defaultWidescreen),

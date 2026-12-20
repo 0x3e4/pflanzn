@@ -14,6 +14,7 @@ from app.database import get_db
 from app.models import (
     Plant,
     PlantCareAdvice,
+    PlantCareEvent,
     PlantFertilizing,
     PlantIdentification,
     PlantImage,
@@ -307,20 +308,25 @@ GROUP_WINDOW = timedelta(minutes=2)
 NOTE_PREVIEW = 140
 
 
+def _preview(text: str) -> str:
+    note = " ".join(text.split())
+    return note if len(note) <= NOTE_PREVIEW else note[: NOTE_PREVIEW - 1].rstrip() + "…"
+
+
 def build_recent(db: Session, member: bool, now_utc: datetime | None = None,
                  days: int = FEED_DAYS, limit: int = FEED_LIMIT) -> dict:
     tz = _local_tz()
     now_utc = now_utc or utcnow()
     since = now_utc - timedelta(days=days)
 
-    rows = []  # (at, type, plant_id, user_id, rain, detail)
+    rows = []  # (at, type, plant_id, user_id, rain, detail, kind)
     for at, plant_id, user_id, rainfall in (
         db.query(PlantWatering.watered_at, PlantWatering.plant_id, PlantWatering.user_id, PlantWatering.rainfall_mm)
         .join(Plant, PlantWatering.plant_id == Plant.id)
         .filter(Plant.is_archived == False, PlantWatering.watered_at >= since)
         .all()
     ):
-        rows.append((at, "watering", plant_id, user_id, rainfall is not None, None))
+        rows.append((at, "watering", plant_id, user_id, rainfall is not None, None, None))
     for model, column, kind, text in (
         (PlantFertilizing, PlantFertilizing.fertilized_at, "fertilizing", None),
         (PlantImage, PlantImage.uploaded_at, "photo", None),
@@ -336,15 +342,23 @@ def build_recent(db: Session, member: bool, now_utc: datetime | None = None,
         ):
             detail = None
             if text is not None and row[3]:
-                note = " ".join(row[3].split())
-                detail = note if len(note) <= NOTE_PREVIEW else note[: NOTE_PREVIEW - 1].rstrip() + "…"
-            rows.append((row[0], kind, row[1], row[2], False, detail))
+                detail = _preview(row[3])
+            rows.append((row[0], kind, row[1], row[2], False, detail, None))
+    # Repotted, pruned, ...: the kind goes along, the note is the detail.
+    for at, plant_id, user_id, care_kind, note in (
+        db.query(PlantCareEvent.happened_at, PlantCareEvent.plant_id, PlantCareEvent.user_id,
+                 PlantCareEvent.kind, PlantCareEvent.note)
+        .join(Plant, PlantCareEvent.plant_id == Plant.id)
+        .filter(Plant.is_archived == False, PlantCareEvent.happened_at >= since)
+        .all()
+    ):
+        rows.append((at, "care_event", plant_id, user_id, False, _preview(note) if note else None, care_kind))
 
     rows = [r for r in rows if r[0] is not None]
     rows.sort(key=lambda r: r[0], reverse=True)
 
     groups: list[dict] = []
-    for at, kind, plant_id, user_id, rain, detail in rows:
+    for at, kind, plant_id, user_id, rain, detail, care_kind in rows:
         last = groups[-1] if groups else None
         if (
             last is not None
@@ -361,7 +375,7 @@ def build_recent(db: Session, member: bool, now_utc: datetime | None = None,
         if len(groups) == limit:
             break
         groups.append({"type": kind, "_at": at, "_oldest": at, "_ids": [plant_id], "_user": user_id,
-                       "rain": rain, "detail": detail})
+                       "rain": rain, "detail": detail, "kind": care_kind})
 
     plant_ids = {pid for g in groups for pid in g["_ids"]}
     names = dict(db.query(Plant.id, Plant.name).filter(Plant.id.in_(plant_ids)).all()) if plant_ids else {}
@@ -377,6 +391,7 @@ def build_recent(db: Session, member: bool, now_utc: datetime | None = None,
             "by": users.get(g["_user"]),
             "rain": g["rain"],
             "detail": g["detail"],
+            "kind": g["kind"],
         }
         for g in groups
     ]

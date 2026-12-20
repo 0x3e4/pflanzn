@@ -1513,3 +1513,9 @@ body.modal-open {
         justify-content: center;
     }
 }
+
+/* Repotted, pruned, pests …: one colour for all care events, the icon tells the kind. */
+.activity-icon.care_event {
+    background-color: var(--quinary-color);
+    color: var(--text-on-fill);
+}

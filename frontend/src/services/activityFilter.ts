@@ -1,10 +1,11 @@
 import { ActivityFilter } from "./PlantService";
-import { getUiPreferences } from "../config/uiPreferences";
+import { getUiPreferences, withNewActivityTypes } from "../config/uiPreferences";
 
 export const ACTIVITY_FILTERS: { id: ActivityFilter; label: string }[] = [
     { id: "watering", label: "Watering" },
     { id: "rain", label: "Rain" },
     { id: "fertilizing", label: "Fertilizing" },
+    { id: "care_event", label: "Care" },
     { id: "image_upload", label: "Photos" },
     { id: "note", label: "Notes" },
     { id: "care_advice", label: "Care advice" },
@@ -21,7 +22,7 @@ export function readFeedTypes(): ActivityFilter[] {
         const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
         if (Array.isArray(stored)) {
             const known = stored.filter((t): t is ActivityFilter => ALL_ACTIVITY_TYPES.includes(t));
-            if (known.length) return known;
+            if (known.length) return withNewActivityTypes(known);
         }
     } catch {
         /* unreadable or blocked storage: show everything */

@@ -141,6 +141,21 @@ class PlantFertilizingResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+CareEventKind = Literal["repotted", "pruned", "pests", "treated", "propagated", "other"]
+
+class PlantCareEventCreate(BaseModel):
+    kind: CareEventKind
+    note: Optional[str] = Field(None, max_length=2000)
+    happened_at: Optional[datetime] = None  # UTC; default now
+
+class PlantCareEventResponse(BaseModel):
+    id: int
+    kind: str
+    note: Optional[str] = None
+    happened_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
 class PlantIdentificationCreate(BaseModel):
     scientific_name: str
     common_name: Optional[str] = None
@@ -220,6 +235,8 @@ class PlantResponse(BaseModel):
     notes: List[PlantNoteResponse] = []
     last_watered: Optional[datetime] = None
     last_fertilized: Optional[datetime] = None
+    # The latest care event of each kind (repotted, pruned, ...), in TZ
+    last_care: dict[str, datetime] = {}
     tags: Optional[List[TagResponse]] = []
     is_archived: Optional[bool] = None
     archive_reason: Optional[str] = None

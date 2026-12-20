@@ -52,7 +52,7 @@ export interface StatisticsActivity {
 }
 
 export interface RecentEvent {
-    type: "watering" | "fertilizing" | "photo" | "note" | "care_advice";
+    type: "watering" | "fertilizing" | "care_event" | "photo" | "note" | "care_advice";
     /** Local time (the configured TZ), ISO with offset. */
     at: string;
     plants: { id: number; name: string }[];
@@ -61,6 +61,8 @@ export interface RecentEvent {
     rain: boolean;
     /** Note text, shortened. */
     detail: string | null;
+    /** care_event: repotted, pruned, … */
+    kind?: string | null;
 }
 
 // Fetch plant statistics

@@ -38,7 +38,9 @@ A generated description also suggests the **watering interval** and the
 [toxic to pets or people](plants.md#toxicity). If the plant has none of them yet, Pflanzn sets them
 right away, so the plant joins the schedules. What you set yourself is never changed; the message
 then just names the suggestion. Care advice knows the amount too, and how much each recent watering
-was, as well as the season, the winter interval, the fertilizing schedule and the toxicity.
+was, as well as the season, the winter interval, the fertilizing schedule, the toxicity, when the
+plant was last repotted and the [care of the last half year](plants.md#repotting-pruning-pests)
+(pests, treatments, pruning).
 
 ## Care advice
 

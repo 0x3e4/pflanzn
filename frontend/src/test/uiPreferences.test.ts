@@ -44,7 +44,7 @@ describe("ui preferences", () => {
         expect(next.theme).toBe("system");
         expect(next.density).toBe("comfortable");
         expect(next.homeHidden).toEqual(["recent"]);
-        expect(next.activityTypes.length).toBe(6);
+        expect(next.activityTypes.length).toBe(7);
         expect(next.dateLocale).toBe("");
         expect(JSON.parse(localStorage.getItem("pflanzn_ui_preferences")!).homeHidden).toEqual(["recent"]);
     });

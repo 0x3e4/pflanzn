@@ -82,6 +82,7 @@ class Plant(Base):
     fertilizings = relationship("PlantFertilizing", back_populates="plant", cascade="all, delete-orphan")
     care_advice = relationship("PlantCareAdvice", back_populates="plant", cascade="all, delete-orphan")
     notes = relationship("PlantNote", back_populates="plant", cascade="all, delete-orphan")
+    care_events = relationship("PlantCareEvent", back_populates="plant", cascade="all, delete-orphan")
 
 class Tag(Base):
     __tablename__ = "tags"
@@ -124,6 +125,25 @@ class PlantFertilizing(Base):
 
     __table_args__ = (
         Index("idx_plant_fertilizings_plant_id", "plant_id"),
+    )
+
+# What else happened to a plant besides watering and fertilizing.
+CARE_EVENT_KINDS = ("repotted", "pruned", "pests", "treated", "propagated", "other")
+
+class PlantCareEvent(Base):
+    __tablename__ = "plant_care_events"
+    id = Column(Integer, primary_key=True, index=True)
+    plant_id = Column(Integer, ForeignKey("plants.id"), nullable=False)
+    kind = Column(String(20), nullable=False)  # one of CARE_EVENT_KINDS
+    note = Column(Text, nullable=True)
+    happened_at = Column(DateTime, nullable=False)  # UTC
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+
+    plant = relationship("Plant", back_populates="care_events")
+    created_by = relationship("User")
+
+    __table_args__ = (
+        Index("idx_plant_care_events_plant_id", "plant_id"),
     )
 
 class PlantImage(Base):

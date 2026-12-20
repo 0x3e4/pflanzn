@@ -1,0 +1,177 @@
+/* "Log care" dialog: six kinds as a grid of choices, a note and the day. */
+.care-event-modal {
+    text-align: left;
+    max-width: 460px;
+}
+
+.care-event-title {
+    margin: 0 0 14px;
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+.care-event-kinds {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.care-event-kind {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 64px;
+    padding: 8px 6px;
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    background: var(--background-color);
+    color: var(--text-color);
+    font: inherit;
+    font-size: 0.85rem;
+    line-height: 1.2;
+    text-align: center;
+    cursor: pointer;
+}
+
+.care-event-kind svg {
+    font-size: 1.1rem;
+    color: var(--muted-text-color);
+}
+
+.care-event-kind.is-selected {
+    border-color: var(--button-primary-bg);
+    background: color-mix(in srgb, var(--button-primary-bg) 14%, transparent);
+    font-weight: 600;
+}
+
+.care-event-kind.is-selected svg {
+    color: var(--text-color);
+}
+
+.care-event-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 12px;
+    font-size: 0.9rem;
+}
+
+.care-event-field span {
+    color: var(--muted-text-color);
+    font-size: 0.8rem;
+}
+
+.care-event-field textarea,
+.care-event-field input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--background-color);
+    color: var(--text-color);
+    font: inherit;
+    resize: vertical;
+}
+
+.care-event-day input {
+    max-width: 220px;
+    min-height: 40px;
+}
+
+.care-event-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.care-event-actions button {
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: 8px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.care-event-cancel {
+    border: 1px solid var(--card-border);
+    background: transparent;
+    color: var(--text-color);
+}
+
+.care-event-save {
+    border: none;
+    background: var(--button-primary-bg);
+    color: var(--button-primary-ink);
+}
+
+.care-event-save:hover:not(:disabled) {
+    background: var(--button-primary-hover);
+}
+
+/* "Repotted 8 months ago · Pruned 3 weeks ago" under the status line */
+.plant-care-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--muted-text-color);
+    font-size: 0.85rem;
+}
+
+.plant-care-summary li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.activity-delete {
+    margin-left: auto;
+    border: none;
+    background: none;
+    color: var(--muted-text-color);
+    cursor: pointer;
+    padding: 4px 6px;
+    border-radius: 6px;
+}
+
+.activity-delete:hover {
+    color: var(--status-due-text);
+    background: var(--secondary-background-color);
+}
+
+@media (max-width: 600px) {
+    .care-event-modal {
+        width: 100%;
+        max-width: none;
+    }
+
+    .care-event-kinds {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .care-event-kind {
+        flex-direction: row;
+        justify-content: flex-start;
+        min-height: 48px;
+        padding: 8px 12px;
+        text-align: left;
+    }
+
+    .care-event-day input {
+        max-width: none;
+        min-height: 44px;
+    }
+
+    .care-event-actions button {
+        flex: 1;
+        min-height: 44px;
+    }
+}

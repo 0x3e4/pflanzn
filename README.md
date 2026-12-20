@@ -86,7 +86,7 @@ and on a domain of its own if you route one to it; both work at once. See
 |     |     |
 | --- | --- |
 | **Catalogue** | Plants with photos, species info, care notes; tags and locations with GPS coordinates and an interactive Leaflet map. Locations have their own tags, notes and harvest times. |
-| **Tracking** | Watering, fertilizing, image, note and care-advice timelines with calendar view and per-activity colour coding; the activity feed filters by kind. Drag photos onto the plants list to add them to a plant or start a new one. |
+| **Tracking** | Watering, fertilizing, care (repotting, pruning, pests, treatments, propagation), image, note and care-advice timelines with calendar view and per-activity colour coding; the activity feed filters by kind. Drag photos onto the plants list to add them to a plant or start a new one. |
 | **Reminders & notifications** | A note with a date is a reminder, shown in the calendar. With an [Apprise](https://github.com/caronc/apprise-api) server (one is in the compose example), due reminders and a daily "needs water" digest reach Telegram, ntfy, Matrix, mail and many more. |
 | **Watering schedule** | Optional "water every N days" per plant, a second interval for the winter months, and how much it gets each time (a little, moderate, plenty). Due plants get a badge and show up under the automatic `#needs_water` filter, which combines with any tag (e.g. `#office` + `#needs_water`) — then *Water Plants* waters exactly those. Soil still moist? *Ask tomorrow* postpones a due plant without logging a watering. |
 | **Fertilizing & toxicity** | "Fertilize every N days", paused in winter unless a plant keeps going; due plants are listed on the home page, under `#needs_fertilizer` and in the daily notification. Toxic to pets or people is noted per plant and filterable as `#toxic`. |
@@ -340,7 +340,7 @@ built-in OAuth server with your normal login, through another provider (`MCP_LOG
 through an external OAuth/OIDC server (`MCP_OAUTH_ISSUER`). The frontend forwards `/mcp` and
 `/.well-known/oauth-*` to the backend (see [Reverse proxy](#reverse-proxy)). Connected apps can be revoked under Manage → MCP.
 
-**[MCP guide](docs/mcp.md)**: the sign-in modes, connecting each client, all 22 tools and example
+**[MCP guide](docs/mcp.md)**: the sign-in modes, connecting each client, all 23 tools and example
 prompts.
 
 ---

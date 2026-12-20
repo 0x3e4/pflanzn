@@ -32,6 +32,8 @@ export interface Plant {
     /** Toxic when eaten; null = not known. */
     toxic_to_pets?: boolean | null;
     toxic_to_people?: boolean | null;
+    /** The latest care event of each kind ("repotted", "pruned", …), ISO in TZ */
+    last_care?: Record<string, string>;
     /** Only in list responses (GET /plants/?summary=true), where the history lists are empty. */
     watering_count?: number;
     fertilizing_count?: number;
@@ -77,7 +79,7 @@ export interface PlantActivity {
     id: string;
     plant_id: number;
     plant_name: string;
-    activity_type: "watering" | "fertilizing" | "care_advice" | "image_upload" | "note";
+    activity_type: "watering" | "fertilizing" | "care_event" | "care_advice" | "image_upload" | "note";
     activity_data: any;
     timestamp: string;
 }

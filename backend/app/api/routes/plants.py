@@ -22,6 +22,7 @@ from app.database import get_db
 from app.models import (
     Plant,
     PlantCareAdvice,
+    PlantCareEvent,
     PlantFertilizing,
     PlantIdentification,
     PlantImage,
@@ -35,6 +36,8 @@ from app.models import (
 from app.schemas import (
     ArchiveRequest,
     PlantCareAdviceResponse,
+    PlantCareEventCreate,
+    PlantCareEventResponse,
     PlantCreate,
     PlantFertilizingCreate,
     PlantFertilizingResponse,
@@ -57,7 +60,7 @@ from app.services import care_schedule, plant_reference
 from app.services.llm_client import LLMClient
 from app.services.plantnet import PlantNetError, PlantNetQuotaError, identify_species_via_plantnet, quota_status
 from app.utils.errors import public_error
-from app.utils.time import utcnow
+from app.utils.time import as_naive_utc, utcnow
 from app.utils.uploads import IMAGE_VARIANTS, MAX_PHOTO_PIXELS, UploadRejected, open_upload_image
 from app.utils.uploads import generate_image_variants as _generate_image_variants
 from app.utils.watering_hint import (
@@ -84,7 +87,7 @@ LOCAL_TZ = settings.TZ
 tz = ZoneInfo(LOCAL_TZ)
 
 # What the activity feed can be filtered by; "watering" is by hand, "rain" by the weather check.
-ACTIVITY_TYPES = {"watering", "rain", "fertilizing", "image_upload", "note", "care_advice"}
+ACTIVITY_TYPES = {"watering", "rain", "fertilizing", "care_event", "image_upload", "note", "care_advice"}
 
 
 def _utc_iso(value: Optional[datetime]) -> Optional[str]:
@@ -360,7 +363,24 @@ def get_plant(plant_id: int, db: Session = Depends(get_db)):
     for note in plant.notes:
         note.created_at = note.created_at.replace(tzinfo=timezone.utc).astimezone(tz)
 
+    plant.last_care = last_care_events(db, plant_id)
+
     return plant
+
+
+def last_care_events(db: Session, plant_id: int) -> dict[str, datetime]:
+    """The latest care event of each kind, in TZ: {"repotted": ..., "pruned": ...}."""
+    rows = (
+        db.query(PlantCareEvent.kind, func.max(PlantCareEvent.happened_at))
+        .filter(PlantCareEvent.plant_id == plant_id)
+        .group_by(PlantCareEvent.kind)
+        .all()
+    )
+    return {
+        kind: when.replace(tzinfo=timezone.utc).astimezone(tz)
+        for kind, when in rows
+        if isinstance(when, datetime)
+    }
 
 @router.put("/{plant_id}", response_model=PlantResponse)
 def update_plant(plant_id: int, plant_data: PlantUpdate, db: Session = Depends(get_db), current_user: Optional[User] = Depends(require_write_access)):
@@ -982,6 +1002,46 @@ def delete_fertilizing(
 
     return {"message": "Fertilizing deleted successfully"}
 
+@router.post("/{plant_id}/care_events", response_model=PlantCareEventResponse)
+def log_care_event(
+    plant_id: int,
+    data: PlantCareEventCreate,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(require_write_access),
+):
+    """Repotted, pruned, pests found, treated, propagated or something else, with an optional note."""
+    plant = db.query(Plant).filter(Plant.id == plant_id).first()
+    if not plant:
+        raise HTTPException(status_code=404, detail="Plant not found")
+    note = (data.note or "").strip() or None
+    event = PlantCareEvent(
+        plant_id=plant_id,
+        kind=data.kind,
+        note=note,
+        happened_at=as_naive_utc(data.happened_at) if data.happened_at else utcnow(),
+        user_id=(current_user.id if current_user else None),
+    )
+    db.add(event)
+    db.commit()
+    db.refresh(event)
+    return event
+
+@router.delete("/{plant_id}/care_events/{event_id}", status_code=204)
+def delete_care_event(
+    plant_id: int,
+    event_id: int,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(require_write_access),
+):
+    event = db.query(PlantCareEvent).filter(
+        PlantCareEvent.id == event_id,
+        PlantCareEvent.plant_id == plant_id,
+    ).first()
+    if not event:
+        raise HTTPException(status_code=404, detail="Care event not found")
+    db.delete(event)
+    db.commit()
+
 # Assign tags to a plant
 @router.post("/{plant_id}/assign", response_model=PlantResponse)
 def assign_tags_to_plant(plant_id: int, tag_names: List[str], db: Session = Depends(get_db), current_user: Optional[User] = Depends(require_write_access)):
@@ -1132,7 +1192,7 @@ def get_plant_activities(
     offset: int = Query(0, ge=0),
     types: Optional[str] = Query(
         None,
-        description="Comma-separated subset of: watering (by hand), rain, fertilizing, image_upload, "
+        description="Comma-separated subset of: watering (by hand), rain, fertilizing, care_event, image_upload, "
         "note, care_advice. Empty or missing: all of them.",
     ),
 ):
@@ -1215,6 +1275,28 @@ def get_plant_activities(
                 "user_name": fertilizing.created_by.username if fertilizing.created_by else None,
             },
             "timestamp": fertilizing.fertilized_at.isoformat()
+        })
+
+    care_events = (
+        db.query(PlantCareEvent)
+        .filter(PlantCareEvent.plant_id == plant_id)
+        .order_by(PlantCareEvent.happened_at.desc())
+        .all()
+    ) if "care_event" in wanted else []
+
+    for event in care_events:
+        activities.append({
+            "id": f"care_event_{event.id}",
+            "plant_id": plant_id,
+            "plant_name": plant.name,
+            "activity_type": "care_event",
+            "activity_data": {
+                "care_event_id": event.id,
+                "kind": event.kind,
+                "note": event.note,
+                "user_name": event.created_by.username if event.created_by else None,
+            },
+            "timestamp": event.happened_at.replace(tzinfo=timezone.utc).astimezone(tz).isoformat(),
         })
 
     # Get images for this plant

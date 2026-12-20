@@ -16,11 +16,13 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import settings
 from app.models import (
+    CARE_EVENT_KINDS,
     WATERING_AMOUNTS,
     FloorPlanRoom,
     Location,
     Plant,
     PlantCareAdvice,
+    PlantCareEvent,
     PlantFertilizing,
     PlantImage,
     PlantNote,
@@ -391,6 +393,11 @@ def get_plant(ctx: ToolContext, args: dict) -> dict:
              .order_by(PlantNote.created_at.desc()).limit(limit).all())
     advice = (db.query(PlantCareAdvice).filter(PlantCareAdvice.plant_id == plant.id)
               .order_by(PlantCareAdvice.generated_at.desc()).limit(3).all())
+    care_events = (db.query(PlantCareEvent).filter(PlantCareEvent.plant_id == plant.id)
+                   .order_by(PlantCareEvent.happened_at.desc()).limit(limit).all())
+    last_repotted = (db.query(PlantCareEvent.happened_at)
+                     .filter(PlantCareEvent.plant_id == plant.id, PlantCareEvent.kind == "repotted")
+                     .order_by(PlantCareEvent.happened_at.desc()).first())
     images = (db.query(PlantImage).filter(PlantImage.plant_id == plant.id)
               .order_by(PlantImage.uploaded_at.desc()).all())
 
@@ -409,9 +416,15 @@ def get_plant(ctx: ToolContext, args: dict) -> dict:
                            _last_dates(db, PlantWatering.watered_at, PlantWatering.plant_id).get(plant.id),
                            _last_dates(db, PlantFertilizing.fertilized_at, PlantFertilizing.plant_id).get(plant.id),
                            care_schedule.Season.now(db)),
+        "toxic_to_pets": plant.toxic_to_pets,
+        "toxic_to_people": plant.toxic_to_people,
         "weather_zone": plant.weather_config.city_name if plant.weather_config else None,
         "url": _plant_url(plant.id),
         "timezone": settings.TZ,
+        "last_repotted": _iso(last_repotted[0]) if last_repotted else None,
+        "recent_care_events": [
+            {"id": e.id, "at": _iso(e.happened_at), "kind": e.kind, "note": e.note} for e in care_events
+        ],
         "recent_waterings": [
             {
                 "at": _iso(w.watered_at),
@@ -559,6 +572,8 @@ def get_recent_activity(ctx: ToolContext, args: dict) -> dict:
         (PlantWatering, PlantWatering.watered_at, "watering",
          lambda r: _watering_source(r) or (f"amount: {r.amount}" if r.amount else None)),
         (PlantFertilizing, PlantFertilizing.fertilized_at, "fertilizing", lambda r: None),
+        (PlantCareEvent, PlantCareEvent.happened_at, "care_event",
+         lambda r: r.kind + (f": {r.note[:500]}" if r.note else "")),
         (PlantNote, PlantNote.created_at, "note", lambda r: r.note_text[:500]),
         (PlantCareAdvice, PlantCareAdvice.generated_at, "care_advice", lambda r: r.advice_text[:200]),
         (PlantImage, PlantImage.uploaded_at, "photo", lambda r: None),
@@ -845,6 +860,20 @@ def fertilize_plants(ctx: ToolContext, args: dict) -> dict:
     return {"fertilized": [{"id": p.id, "name": p.name} for p in plants], "at": _iso(when)}
 
 
+def log_care_event(ctx: ToolContext, args: dict) -> dict:
+    plants = _get_plants(ctx.db, _arg_ids(args, "plant_ids"))
+    kind = _arg_choice(args, "kind", CARE_EVENT_KINDS)
+    if kind is None:
+        raise ToolError(f"'kind' is required: one of {', '.join(CARE_EVENT_KINDS)}")
+    note = _arg_str(args, "note", max_length=2000)
+    when = _arg_when(args, "at")
+    for plant in plants:
+        ctx.db.add(PlantCareEvent(plant_id=plant.id, kind=kind, note=note or None, happened_at=when,
+                                  user_id=_user_id(ctx)))
+    ctx.db.commit()
+    return {"logged": [{"id": p.id, "name": p.name} for p in plants], "kind": kind, "at": _iso(when)}
+
+
 def add_plant_note(ctx: ToolContext, args: dict) -> dict:
     plant = _get_plant(ctx.db, _arg_int(args, "plant_id"))
     note = PlantNote(
@@ -949,6 +978,10 @@ def update_plant(ctx: ToolContext, args: dict) -> dict:
     if "fertilize_in_winter" in args:
         plant.fertilize_in_winter = _arg_bool(args, "fertilize_in_winter")
         changed.append("fertilize_in_winter")
+    for key in ("toxic_to_pets", "toxic_to_people"):
+        if key in args:
+            setattr(plant, key, _arg_bool(args, key))
+            changed.append(key)
     if not changed:
         raise ToolError("Pass at least one field to change.")
     ctx.db.commit()
@@ -1155,9 +1188,25 @@ TOOLS: list[Tool] = [
         write=True,
     ),
     Tool(
+        "log_care_event", "Log repotting, pruning, pests …",
+        "Record care besides watering and fertilizing for one or more plants: repotted, pruned, pests (found), "
+        "treated (against pests or disease), propagated or other, with an optional note (which pest, what "
+        "was used, new pot size). It shows in the plant's activity feed. All ids must exist or nothing is "
+        "recorded.",
+        log_care_event,
+        properties={
+            "plant_ids": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 200},
+            "kind": {"type": "string", "enum": list(CARE_EVENT_KINDS)},
+            "note": {"type": "string", "maxLength": 2000},
+            "at": {"type": "string", "description": _WHEN},
+        },
+        required=["plant_ids", "kind"],
+        write=True,
+    ),
+    Tool(
         "add_plant_note", "Add note",
-        "Add a note to a plant's timeline (observations, repotting, pests, …). With remind_at the note "
-        "is also a reminder: it shows on that day in the plant's calendar and, if the server has "
+        "Add a note to a plant's timeline (observations, questions; repotting, pruning, pests and treatments "
+        "go to log_care_event instead). With remind_at the note is also a reminder: it shows on that day in the plant's calendar and, if the server has "
         "notifications set up, is sent then.",
         add_plant_note,
         properties={
@@ -1219,7 +1268,7 @@ TOOLS: list[Tool] = [
     Tool(
         "update_plant", "Update plant",
         "Change a plant's name, species, description, outdoor/rain flags, watering schedule (also its winter "
-        "interval), usual watering amount or fertilizing schedule. Only passed fields change.",
+        "interval), usual watering amount, fertilizing schedule or toxicity. Only passed fields change.",
         update_plant,
         properties={
             "plant_id": _PLANT_ID,
@@ -1232,6 +1281,10 @@ TOOLS: list[Tool] = [
                                        "description": "Water every N days; null for no schedule"},
             "watering_amount": _WATERING_AMOUNT,
             **_SCHEDULE_PROPERTIES,
+            "toxic_to_pets": {"type": ["boolean", "null"],
+                              "description": "Toxic to cats, dogs and other pets when eaten; null: not known"},
+            "toxic_to_people": {"type": ["boolean", "null"],
+                                "description": "Toxic to people (children) when eaten; null: not known"},
         },
         required=["plant_id"],
         write=True,
